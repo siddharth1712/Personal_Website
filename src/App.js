@@ -23,6 +23,7 @@ function App() {
       year: "2026",
       authors: "N. Chembu, ..., Siddharth Khandelwal et al.",
       venue: "Conference on Neural Information Processing Systems (NeurIPS), Evaluations & Datasets Track",
+      link: "https://arxiv.org/abs/2609.32157",
       status: "🖼️ Poster"
     },
     {
