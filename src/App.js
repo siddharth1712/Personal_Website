@@ -19,6 +19,13 @@ function App() {
 
   const publications = [
     {
+      title: "CausalDriveBench: Evaluating Causal Reasoning in Vision-Language-Action Models for Autonomous Driving",
+      year: "2026",
+      authors: "N. Chembu, ..., Siddharth Khandelwal et al.",
+      venue: "Conference on Neural Information Processing Systems (NeurIPS), Evaluations & Datasets Track",
+      status: "🖼️ Poster"
+    },
+    {
       title: "Odo: Depth-Guided Diffusion for Identity-Preserving Body Reshaping",
       year: "2026",
       authors: "Siddharth Khandelwal et al.",
@@ -66,9 +73,9 @@ function App() {
                 <span>📄 <a href="/Resume.pdf" target="_blank" rel="noopener noreferrer">Resume</a></span>
               </div>
               <div className="about-description">
-                <p>I'm Siddharth, an AI researcher working on conditional diffusion models for computer vision and speech-to-speech models. I completed my B.Tech in <a href="https://www.ee.iitb.ac.in/web/index.php">Electrical Engineering</a> from <a href="https://www.iitb.ac.in/">IIT Bombay</a>, along with minors in AI & Data Science and Computer Science Engineering, which sparked my interest in machine learning and computer vision.</p>
+                <p>I'm Siddharth, an AI researcher working on speech-to-speech models, causal reasoning in vision-language-action models, and conditional diffusion models for computer vision. I completed my B.Tech in <a href="https://www.ee.iitb.ac.in/web/index.php">Electrical Engineering</a> from <a href="https://www.iitb.ac.in/">IIT Bombay</a>, along with minors in AI & Data Science and Computer Science Engineering, which sparked my interest in machine learning and computer vision.</p>
                 <p>After graduating, I worked at Texas Instruments as a Software Application Engineer for a year before transitioning to AI research. I joined <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a> as an Associate Researcher under <a href="https://www.arjunjain.co.in/" target="_blank" rel="noopener noreferrer">Prof. Arjun Jain</a>, where I worked on text-to-motion synthesis, virtual try-on applications, and eventually Odo — my main publication accepted as an Oral at WACV 2026.</p>
-                <p>I was subsequently promoted to Research Scientist at Fast Code AI, and for the past 10 months I have been working on speech-to-speech models. My broader research interests include vision-language models, generative AI, 3D computer vision, and exploring their real-world deployment and applicability.</p>
+                <p>Since September 2025 I've been a Research Engineer at Fast Code AI. I'm a core engineer on a full-duplex speech-to-speech model for an SF Bay Area voice AI startup, working across modeling, training, and evaluation. I also helped build CausalDriveBench, a benchmark for causal reasoning in driving VLMs and VLAs, which was accepted to NeurIPS 2026. My broader research interests include vision-language models, generative AI, 3D computer vision, and exploring their real-world deployment and applicability.</p>
               </div>
             </div>
             <div className="profile-image">
@@ -81,15 +88,21 @@ function App() {
           <h2>News</h2>
           <ul className="news-list">
             <li>
+              <span className="news-date">2026</span>
+              <span className="news-content">
+                <strong>CausalDriveBench</strong> accepted to <strong>NeurIPS 2026</strong> (Evaluations &amp; Datasets Track).
+              </span>
+            </li>
+            <li>
               <span className="news-date">Nov 2025</span>
               <span className="news-content">
                 <strong>Odo</strong> accepted as an <strong>Oral</strong> presentation at <strong>WACV 2026</strong> (top 5% of submissions).
               </span>
             </li>
             <li>
-              <span className="news-date">Aug 2025</span>
+              <span className="news-date">Sep 2025</span>
               <span className="news-content">
-                Promoted to <strong>Research Scientist</strong> at <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a>; began work on speech-to-speech models.
+                Promoted to <strong>Research Engineer</strong> at <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a>; began work on speech-to-speech models.
               </span>
             </li>
             <li>
@@ -131,9 +144,11 @@ function App() {
                   <div className="publication-links">
                     {pub.award && <span className="award-badge">{pub.award}</span>}
                     {pub.status && <span className="status-badge">{pub.status}</span>}
-                    <a href={pub.link} target="_blank" rel="noopener noreferrer">
-                      {pub.link.includes('arxiv') ? 'arXiv' : 'Paper'}
-                    </a>
+                    {pub.link && (
+                      <a href={pub.link} target="_blank" rel="noopener noreferrer">
+                        {pub.link.includes('arxiv') ? 'arXiv' : 'Paper'}
+                      </a>
+                    )}
                     {pub.website && (
                       <a href={pub.website} target="_blank" rel="noopener noreferrer">
                         Project Page
