@@ -34,7 +34,7 @@ function App() {
       link: "https://arxiv.org/abs/2508.13065",
       website: "https://research.fastcode.ai/odo",
       status: "🎤 Oral Accepted (Top 5% of submissions)",
-      image: "/odo.png",
+      image: "/odo.jpg",
       video: "/Odo_demo_video.mp4"
     },
     {
