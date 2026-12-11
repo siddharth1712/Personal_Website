@@ -1,5 +1,9 @@
 {
     "cleanUrls": true,
+    "redirects": [
+      { "source": "/mealy", "destination": "https://mealy-phi.vercel.app/", "permanent": false },
+      { "source": "/mealy/:path*", "destination": "https://mealy-phi.vercel.app/", "permanent": false }
+    ],
     "rewrites": [
       {
         "source": "/((?!.*\\.(?:pdf|png|jpg|jpeg|gif|svg|ico|css|js|woff2|woff|ttf|eot)).*)",
