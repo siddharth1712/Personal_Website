@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MotionWall: 4K video wallpapers for your Mac. Open source.</title>
+<meta name="description" content="MotionWall plays any video as your Mac's wallpaper, in 4K, behind your desktop icons, on every display and Space. Free and open source.">
+<meta property="og:title" content="MotionWall">
+<meta property="og:description" content="4K video wallpapers for your Mac. Free and open source.">
+<meta property="og:image" content="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.jpg">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/motionwall/favicon.png">
+<link rel="canonical" href="https://siddharthk.co.in/motionwall">
+<meta property="og:url" content="https://siddharthk.co.in/motionwall">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preload" as="image" href="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.jpg">
+<style>
+:root { --ink: #f2f2f2; --dim: #8b8b8b; --faint: #4a4a4a; --line: #1c1c1c; --mono: ui-monospace, "SF Mono", Menlo, monospace; }
+* { box-sizing: border-box; margin: 0; }
+html { background: #000; scroll-behavior: smooth; }
+body { color: var(--ink); font: 400 16px/1.65 ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: -.005em; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 1px solid #fff; outline-offset: 4px; }
+.wrap { width: min(1200px, 100% - 64px); margin: 0 auto; }
+.label { font: 500 11px/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+video.bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Hero */
+.hero { position: relative; height: 100svh; min-height: 640px; overflow: hidden; background: #000 url(https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.jpg) center/cover; }
+.hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,.6) 0%, transparent 20%, transparent 50%, rgba(0,0,0,.85) 86%, #000 100%); }
+nav { position: absolute; z-index: 2; inset: 0 0 auto; }
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 76px; }
+.mark { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; letter-spacing: -.01em; }
+.mark svg { width: 22px; height: 18px; }
+nav .links { display: flex; align-items: center; gap: 32px; font-size: 13.5px; color: var(--dim); }
+nav .links a { transition: color .2s; } nav .links a:hover { color: #fff; }
+nav .links .gh { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #333; color: #eee; background: rgba(0,0,0,.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+nav .links .gh:hover { border-color: #fff; }
+nav .links .gh svg { width: 15px; height: 15px; }
+.hero .copy { position: absolute; z-index: 2; inset: auto 0 0; padding-bottom: 72px; }
+.hero .copy .wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; flex-wrap: wrap; }
+.oss { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 26px; font: 500 11px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #cfcfcf; }
+.oss i { width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px #fff; }
+h1 { font-size: clamp(52px, 9.6vw, 148px); line-height: .92; letter-spacing: -.055em; font-weight: 500; }
+h1 em { font-style: normal; color: #7d7d7d; }
+.hero .side { max-width: 360px; padding-bottom: 10px; }
+.hero .side > p:not(.specs) { color: #c4c4c4; font-size: 16.5px; }
+.cta { display: flex; align-items: center; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 600; font-size: 14.5px; transition: transform .2s, background .2s, border-color .2s; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.btn.solid { background: #fff; color: #000; } .btn.solid:hover { transform: translateY(-1px); background: #e6e6e6; }
+.btn.line { border: 1px solid #444; color: #fff; background: rgba(0,0,0,.4); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.btn.line:hover { border-color: #fff; transform: translateY(-1px); }
+.btn .count { font: 500 12px/1 var(--mono); color: #9a9a9a; padding-left: 10px; border-left: 1px solid #444; }
+.specs { margin-top: 18px; font: 500 11px/1.6 var(--mono); letter-spacing: .16em; color: #6a6a6a; text-transform: uppercase; }
+.textlink { color: #cfcfcf; border-bottom: 1px solid #3a3a3a; padding-bottom: 1px; transition: border-color .2s, color .2s; }
+.textlink:hover { color: #fff; border-color: #fff; }
+
+/* Sections */
+section { padding: 150px 0 0; }
+.head { display: grid; grid-template-columns: 220px 1fr; gap: 40px; align-items: baseline; }
+h2 { font-size: clamp(32px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -.045em; font-weight: 500; max-width: 17ch; }
+h2 em { font-style: normal; color: var(--faint); }
+.lead { color: var(--dim); margin-top: 18px; max-width: 52ch; font-size: 17px; }
+
+/* Samples */
+.viewer { margin-top: 64px; }
+.screen { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #050505; box-shadow: 0 0 0 1px #1e1e1e, 0 50px 120px -40px rgba(255,255,255,.08); }
+.screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s ease; }
+.screen video.on { opacity: 1; }
+.menubar { position: absolute; z-index: 2; inset: 0 0 auto; height: 26px; display: flex; align-items: center; gap: 18px; padding: 0 14px; font-size: 12px; font-weight: 500; color: #fff; background: rgba(0,0,0,.18); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.menubar b { font-weight: 700; } .menubar .r { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+.menubar svg { width: 13px; height: 13px; }
+.dock { position: absolute; z-index: 2; left: 50%; bottom: 12px; translate: -50% 0; display: flex; gap: 7px; padding: 7px 8px; border-radius: 16px; background: rgba(255,255,255,.12); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: 0 0 0 .5px rgba(255,255,255,.2); }
+.dock i { width: clamp(18px, 2.6vw, 34px); aspect-ratio: 1; border-radius: 22%; background: rgba(255,255,255,.22); }
+.dock i:nth-child(3) { background: #fff url(/motionwall/icon.png) center/cover; }
+.picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+.pick { position: relative; text-align: left; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 7; background: #080808 center/cover; box-shadow: 0 0 0 1px #1e1e1e; opacity: .45; transition: opacity .3s, box-shadow .3s; }
+.pick:hover { opacity: .8; }
+.pick[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 1px #fff; }
+.pick span { position: absolute; left: 14px; bottom: 12px; font: 500 11px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+.pick::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: #fff; transform-origin: left; transform: scaleX(0); }
+.pick[aria-pressed="true"]::after { animation: prog var(--d, 12s) linear forwards; }
+@keyframes prog { to { transform: scaleX(1); } }
+.widgets-shot { aspect-ratio: 16 / 10; } .widgets-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.note { margin-top: 18px; font-size: 13.5px; color: var(--faint); }
+
+/* Feature rows */
+.rows { margin-top: 70px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+.rows div { padding: 34px 34px 40px; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); }
+.rows div:nth-child(3n+1) { padding-left: 0; border-left: 0; }
+.rows b { display: block; font-weight: 500; font-size: 17px; letter-spacing: -.015em; }
+.rows p { color: var(--dim); margin-top: 8px; font-size: 15px; max-width: 34ch; }
+.n { font: 500 11px/1 var(--mono); color: var(--faint); letter-spacing: .14em; display: block; margin-bottom: 26px; }
+
+/* Open source */
+.repo { margin-top: 64px; display: grid; grid-template-columns: 1.2fr 1fr; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.repo .l { padding: 40px; border-right: 1px solid var(--line); }
+.repo .r { padding: 40px; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; background: #050505; }
+[hidden] { display: none !important; }
+.repo .path { display: flex; align-items: center; gap: 12px; white-space: nowrap; font-size: clamp(18px, 2vw, 24px); letter-spacing: -.03em; font-weight: 500; }
+.repo .path svg { width: 28px; height: 28px; flex: none; }
+.repo .path span { color: var(--faint); white-space: nowrap; }
+.repo .l p { color: var(--dim); margin-top: 14px; max-width: 46ch; }
+.repo .cta { margin-top: 30px; }
+.clone { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--line); background: #000; font: 13px/1.4 var(--mono); color: #cfcfcf; overflow: hidden; }
+.clone code { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clone code::before { content: "$ "; color: var(--faint); }
+.clone button { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); padding: 6px 8px; border-radius: 6px; }
+.clone button:hover { color: #fff; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.facts b { display: block; font-size: 22px; font-weight: 500; letter-spacing: -.03em; }
+.facts span { font: 500 10.5px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+
+/* Lock Screen band */
+.band { position: relative; height: min(84vh, 780px); margin-top: 150px; overflow: hidden; background: #000 url(https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/flow.jpg) center/cover; }
+.band::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000, rgba(0,0,0,.1) 22%, rgba(0,0,0,.1) 66%, #000); pointer-events: none; }
+.band .clock { position: absolute; z-index: 2; inset: 17% 0 auto; text-align: center; }
+.band .clock small { display: block; font-size: 15px; font-weight: 500; color: rgba(255,255,255,.8); }
+.band .clock strong { display: block; font-size: clamp(84px, 13vw, 180px); font-weight: 600; letter-spacing: -.04em; line-height: 1; color: rgba(255,255,255,.94); }
+.band .cap { position: absolute; z-index: 2; inset: auto 0 56px; }
+.band .cap .wrap { display: flex; justify-content: space-between; align-items: flex-end; gap: 30px; flex-wrap: wrap; }
+.band .cap p { color: #bdbdbd; max-width: 44ch; }
+
+/* Install */
+.steps { margin-top: 70px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+.steps div { padding: 34px 34px 0 0; }
+.steps b { display: block; font-weight: 500; font-size: 17px; }
+.steps p { color: var(--dim); margin-top: 6px; font-size: 15px; max-width: 30ch; }
+.gate { margin-top: 64px; display: grid; grid-template-columns: 220px 1fr; gap: 40px; padding: 34px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.gate ol { padding-left: 18px; color: #cfcfcf; display: grid; gap: 6px; }
+.gate ol b { color: #fff; font-weight: 500; }
+.gate p { color: var(--dim); font-size: 14.5px; margin-top: 14px; max-width: 62ch; }
+
+/* FAQ */
+.faq { margin-top: 60px; border-top: 1px solid var(--line); }
+details { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 26px 0; font-size: 17px; font-weight: 500; letter-spacing: -.015em; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 11px; height: 11px; flex: none; background: linear-gradient(#777,#777) center/100% 1px no-repeat, linear-gradient(#777,#777) center/1px 100% no-repeat; transition: rotate .25s; }
+details[open] summary::after { rotate: 45deg; }
+details p { color: var(--dim); padding: 0 0 26px; max-width: 70ch; font-size: 15.5px; margin-top: -6px; }
+
+/* Final */
+.final { position: relative; margin-top: 150px; padding: 170px 0; text-align: center; overflow: hidden; background: #000 url(https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/rain.jpg) center/cover; }
+.final::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000, rgba(0,0,0,.55) 30%, rgba(0,0,0,.55) 70%, #000); }
+.final .wrap { position: relative; z-index: 2; }
+.final h2 { margin: 0 auto; max-width: none; font-size: clamp(40px, 6.4vw, 96px); }
+.final .cta { justify-content: center; margin-top: 40px; }
+footer { border-top: 1px solid var(--line); }
+footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; padding: 30px 0 40px; font-size: 13px; color: var(--faint); }
+footer .links { display: flex; gap: 26px; flex-wrap: wrap; }
+footer a { transition: color .2s; } footer a:hover { color: #fff; }
+footer .home { display: inline-flex; gap: 10px; align-items: center; }
+footer .home svg { width: 20px; height: 20px; opacity: .6; }
+
+.rv { opacity: 0; transform: translateY(18px); transition: opacity 1s ease, transform 1s cubic-bezier(.2,.7,.2,1); }
+.rv.in { opacity: 1; transform: none; }
+
+@media (max-width: 860px) {
+  .wrap { width: calc(100% - 40px); }
+  nav .links a:not(.gh) { display: none; }
+  .head, .gate { grid-template-columns: 1fr; gap: 18px; }
+  .rows, .steps, .repo { grid-template-columns: 1fr; }
+  .rows div { padding: 28px 0 30px; border-left: 0; }
+  .steps div { padding: 28px 0 0; }
+  .repo .l { border-right: 0; border-bottom: 1px solid var(--line); }
+  .repo .l, .repo .r { padding: 28px 22px; }
+  .picks { gap: 8px; } .pick span { left: 8px; bottom: 8px; font-size: 9px; }
+  .menubar span:not(.keep) { display: none; }
+  .hero .copy { padding-bottom: 52px; }
+  section { padding-top: 110px; } .band { margin-top: 110px; height: 70vh; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .rv { opacity: 1; transform: none; transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <video class="bg" data-src="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.mp4" poster="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.jpg" muted loop playsinline autoplay aria-hidden="true"></video>
+  <nav aria-label="Main">
+    <div class="wrap">
+      <a class="mark" href="#"><svg viewBox="12 20 76 60" aria-hidden="true"><path d="M18 68 C28 68 30 32 40 32 C49 32 46 58 50 58 C54 58 51 32 60 32 C70 32 72 68 82 68" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/></svg>MotionWall</a>
+      <div class="links">
+        <a href="#samples">Samples</a>
+        <a href="#widgets">Widgets</a>
+        <a href="#features">Features</a>
+        <a href="#open-source">Open source</a>
+        <a href="#install">Install</a>
+        <a class="gh" href="https://github.com/siddharth1712/MotionWall"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5"/></svg>GitHub</a>
+      </div>
+    </div>
+  </nav>
+  <div class="copy">
+    <div class="wrap">
+      <div>
+        <span class="oss"><i></i>Free &amp; open source · MIT</span>
+        <h1>Wallpaper,<br><em>in motion.</em></h1>
+      </div>
+      <div class="side">
+        <p>Any video, in 4K, playing quietly behind your desktop icons. On every display and every Space.</p>
+        <div class="cta">
+          <a class="btn solid" href="https://github.com/siddharth1712/MotionWall/releases/latest/download/MotionWall.dmg">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.37 12.6c.03 2.86 2.5 3.81 2.53 3.82-.02.07-.4 1.36-1.3 2.69-.78 1.15-1.6 2.3-2.88 2.32-1.26.02-1.67-.75-3.11-.75-1.45 0-1.9.73-3.1.77-1.24.05-2.18-1.24-2.97-2.39-1.61-2.34-2.85-6.6-1.19-9.48.82-1.43 2.3-2.34 3.9-2.36 1.22-.02 2.37.82 3.11.82.74 0 2.14-1.02 3.6-.87.62.03 2.34.25 3.45 1.88-.09.06-2.06 1.2-2.04 3.55M14.05 4.5c.66-.8 1.1-1.9.98-3-.95.04-2.1.63-2.78 1.43-.6.7-1.14 1.83-1 2.9 1.06.08 2.14-.54 2.8-1.33"/></svg>
+            Download for macOS
+          </a>
+          <a class="btn line" href="https://github.com/siddharth1712/MotionWall">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5"/></svg>
+            Star on GitHub<span class="count" data-stars hidden></span>
+          </a>
+        </div>
+        <p class="specs" id="specs">v1.3 · macOS 14+ · Apple silicon &amp; Intel</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="samples">
+    <div class="wrap">
+      <div class="head">
+        <span class="label rv">Samples</span>
+        <div>
+          <h2 class="rv">This is your desktop now.</h2>
+          <p class="lead rv">Three of our favourites, playing exactly as MotionWall shows them: behind the menu bar, the Dock and your icons.</p>
+        </div>
+      </div>
+      <div class="viewer rv">
+        <div class="screen">
+          <video data-src="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.mp4" poster="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.jpg" muted loop playsinline preload="none" class="on" aria-label="Sample: a chrome figure turning in a field of stars"></video>
+          <video data-src="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/flow.mp4" poster="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/flow.jpg" muted loop playsinline preload="none" aria-label="Sample: slow blue brushstrokes flowing in the dark"></video>
+          <video data-src="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/rain.mp4" poster="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/rain.jpg" muted loop playsinline preload="none" aria-label="Sample: rain falling on a corner shop in a forest"></video>
+          <div class="menubar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.37 12.6c.03 2.86 2.5 3.81 2.53 3.82-.02.07-.4 1.36-1.3 2.69-.78 1.15-1.6 2.3-2.88 2.32-1.26.02-1.67-.75-3.11-.75-1.45 0-1.9.73-3.1.77-1.24.05-2.18-1.24-2.97-2.39-1.61-2.34-2.85-6.6-1.19-9.48.82-1.43 2.3-2.34 3.9-2.36 1.22-.02 2.37.82 3.11.82.74 0 2.14-1.02 3.6-.87.62.03 2.34.25 3.45 1.88-.09.06-2.06 1.2-2.04 3.55M14.05 4.5c.66-.8 1.1-1.9.98-3-.95.04-2.1.63-2.78 1.43-.6.7-1.14 1.83-1 2.9 1.06.08 2.14-.54 2.8-1.33"/></svg>
+            <b class="keep">Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span>
+            <div class="r"><svg viewBox="12 20 76 60"><path d="M18 68 C28 68 30 32 40 32 C49 32 46 58 50 58 C54 58 51 32 60 32 C70 32 72 68 82 68" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="keep" id="clock">Thu 9:41</span></div>
+          </div>
+          <div class="dock" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="picks" role="group" aria-label="Choose a sample">
+          <button class="pick" aria-pressed="true" style="background-image:url(https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/surfer.jpg)"><span>Silver</span></button>
+          <button class="pick" aria-pressed="false" style="background-image:url(https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/flow.jpg)"><span>Flow</span></button>
+          <button class="pick" aria-pressed="false" style="background-image:url(https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/rain.jpg)"><span>Rain</span></button>
+        </div>
+        <p class="note">Try Flow and Rain, plus Neon City, Night Room and Water, from <b>Sample Videos</b> in MotionWall's menu. Or use any video or picture of your own.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="widgets">
+    <div class="wrap">
+      <div class="head">
+        <span class="label rv">Widgets</span>
+        <div>
+          <h2 class="rv">A clock on your wallpaper. <em>In your font.</em></h2>
+          <p class="lead rv">Add the day and date, a clock or your own words. Pick any font, even one you haven't installed, set the size, spacing and colour, then drag it into place. No code, no extra apps.</p>
+        </div>
+      </div>
+      <div class="viewer rv">
+        <div class="screen widgets-shot"><img src="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/widgets.jpg" alt="Widgets on a MotionWall desktop: the day in wide capitals with the date and time, a large thin clock, today's date, and a line of text" loading="lazy" width="1600" height="1000"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="head">
+        <span class="label rv">Features</span>
+        <h2 class="rv">Built to disappear. <em>Until you look.</em></h2>
+      </div>
+      <div class="rows">
+        <div class="rv"><span class="n">01</span><b>4K, hardware decoded</b><p>Plays HEVC and H.264 on your Mac's video engine, at full resolution.</p></div>
+        <div class="rv"><span class="n">02</span><b>Seamless loops</b><p>Blends the end of a clip into its start, so it never jumps when it repeats.</p></div>
+        <div class="rv"><span class="n">03</span><b>Every display, every Space</b><p>Stays in place as you swipe between desktops.</p></div>
+        <div class="rv"><span class="n">04</span><b>Quiet on battery</b><p>Pauses behind full-screen apps and while the screen is asleep.</p></div>
+        <div class="rv"><span class="n">05</span><b>Desktop widgets</b><p>A clock, the day and date, or your own words, in any font.</p></div>
+        <div class="rv"><span class="n">06</span><b>No account, no tracking</b><p>Nothing to sign up for. Nothing leaves your Mac.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="open-source">
+    <div class="wrap">
+      <div class="head">
+        <span class="label rv">Open source</span>
+        <div>
+          <h2 class="rv">Free forever. <em>Every line on GitHub.</em></h2>
+          <p class="lead rv">MotionWall is MIT licensed. Read the code, build it yourself, report a bug or send a pull request.</p>
+        </div>
+      </div>
+      <div class="repo rv">
+        <div class="l">
+          <a class="path" href="https://github.com/siddharth1712/MotionWall"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5"/></svg><span>siddharth1712 /</span>&nbsp;MotionWall</a>
+          <p>A native Swift menu bar app built on AppKit and AVFoundation. No Electron, no frameworks, no dependencies.</p>
+          <div class="cta">
+            <a class="btn solid" href="https://github.com/siddharth1712/MotionWall">View the repository<span class="count" data-stars hidden style="color:#555;border-color:#ccc"></span></a>
+            <a class="btn line" href="https://github.com/siddharth1712/MotionWall/issues">Report an issue</a>
+          </div>
+        </div>
+        <div class="r">
+          <div class="clone"><code id="clone">git clone https://github.com/siddharth1712/MotionWall.git</code><button id="copy" type="button">Copy</button></div>
+          <div class="facts">
+            <div><b>MIT</b><span>Licence</span></div>
+            <div><b>Swift</b><span>Native app</span></div>
+            <div><b>0.9 MB</b><span>Download</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="band" aria-label="Your video on the Lock Screen">
+    <video class="bg" data-src="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/flow.mp4" poster="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/flow.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+    <div class="clock" aria-hidden="true"><small id="lockdate">Thursday 11 December</small><strong id="locktime">9:41</strong></div>
+    <div class="cap">
+      <div class="wrap">
+        <span class="label">Lock Screen</span>
+        <p>Optionally, your video plays on the Lock Screen and screen saver too, through macOS's own moving wallpapers. One click restores the original.</p>
+      </div>
+    </div>
+  </div>
+
+  <section id="install">
+    <div class="wrap">
+      <div class="head">
+        <span class="label rv">Install</span>
+        <h2 class="rv">One minute. <em>Three steps.</em></h2>
+      </div>
+      <div class="steps">
+        <div class="rv"><span class="n">01</span><b>Download</b><p>Get <a class="textlink" href="https://github.com/siddharth1712/MotionWall/releases/latest/download/MotionWall.dmg">MotionWall.dmg</a> and open it.</p></div>
+        <div class="rv"><span class="n">02</span><b>Move to Applications</b><p>Drag MotionWall into Applications, then open it from there.</p></div>
+        <div class="rv"><span class="n">03</span><b>Choose a video</b><p>Any .mp4 or .mov. It starts playing right away.</p></div>
+      </div>
+      <div class="gate rv">
+        <span class="label">First launch</span>
+        <div>
+          <ol>
+            <li>macOS says it can't check MotionWall. Click <b>Done</b>.</li>
+            <li>Open <b>System Settings › Privacy &amp; Security</b>.</li>
+            <li>Scroll down, click <b>Open Anyway</b> next to MotionWall, and confirm.</li>
+          </ol>
+          <p>Only once. Apple skips this step only for apps from paid developer accounts. Every line of MotionWall is <a class="textlink" href="https://github.com/siddharth1712/MotionWall">on GitHub</a> if you'd like to check it first.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <div class="head">
+        <span class="label rv">FAQ</span>
+        <h2 class="rv">Questions.</h2>
+      </div>
+      <div class="faq">
+        <details><summary>Is it free?</summary><p>Yes. Open source under the MIT licence. No account, no ads, no tracking, no in-app purchases.</p></details>
+        <details><summary>Which Macs does it run on?</summary><p>macOS 14 Sonoma or later, on Apple silicon or Intel. Tested on macOS 26 on Apple silicon; Intel reports are welcome.</p></details>
+        <details><summary>Does it drain the battery?</summary><p>Roughly 3–15% of one CPU core on Apple silicon, depending on the video. It pauses behind full-screen apps and while the screen is off. HEVC videos are the most efficient.</p></details>
+        <details><summary>Where do I get videos?</summary><p>Use any clip you have the right to use. 4K clips of 10–60 seconds with slow, ambient motion and no hard cuts look best.</p></details>
+        <details><summary>How do I uninstall it?</summary><p>If you used the Lock Screen option, choose Lock Screen › Restore Original Lock Screen first. Then quit MotionWall from the menu bar and move it to the Bin. Its copy of your video is in ~/Library/Application Support/MotionWall.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <div class="final">
+    <video class="bg" data-src="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/rain.mp4" poster="https://cdn.jsdelivr.net/gh/siddharth1712/motionwall-media@v2/rain.jpg" muted loop playsinline preload="none" aria-hidden="true"></video>
+    <div class="wrap">
+      <h2 class="rv">Make the desktop move.</h2>
+      <div class="cta rv">
+        <a class="btn solid" href="https://github.com/siddharth1712/MotionWall/releases/latest/download/MotionWall.dmg">Download for macOS</a>
+        <a class="btn line" href="https://github.com/siddharth1712/MotionWall">Star on GitHub</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="home" href="/">Made by Siddharth Khandelwal</a>
+    <div class="links">
+      <a href="https://github.com/siddharth1712/MotionWall">GitHub</a>
+      <a href="https://github.com/siddharth1712/MotionWall/releases">Releases</a>
+      <a href="https://github.com/siddharth1712/MotionWall/issues">Issues</a>
+      <a href="https://github.com/siddharth1712/MotionWall/blob/main/LICENSE">MIT licence</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Videos load only when near the screen, and play only while visible.
+const vids = [...document.querySelectorAll('video[data-src]')];
+const load = v => { if (!v.src) { v.src = v.dataset.src; v.load(); } };
+const io = new IntersectionObserver(es => es.forEach(e => {
+  const v = e.target;
+  v.visible = e.isIntersecting;
+  if (e.isIntersecting) { if (!v.closest('.screen') || v.classList.contains('on')) { load(v); if (!reduce) v.play().catch(() => {}); } }
+  else v.pause();
+}), { rootMargin: '200px 0px' });
+vids.forEach(v => io.observe(v));
+
+// The sample viewer: click a sample, or let it move on by itself.
+const screenVids = [...document.querySelectorAll('.screen video')], picks = [...document.querySelectorAll('.pick')];
+let cur = 0, timer;
+function show(i, auto) {
+  cur = i;
+  screenVids.forEach((v, k) => {
+    const on = k === i; v.classList.toggle('on', on);
+    if (on) { load(v); v.currentTime = 0; if (!reduce && v.visible !== false) v.play().catch(() => {}); } else setTimeout(() => v.pause(), 900);
+  });
+  picks.forEach((p, k) => { p.setAttribute('aria-pressed', k === i); p.style.animation = 'none'; p.offsetWidth; p.style.animation = ''; });
+  clearTimeout(timer);
+  if (auto !== false && !reduce) timer = setTimeout(() => show((cur + 1) % picks.length), 12000);
+}
+picks.forEach((p, i) => p.addEventListener('click', () => show(i)));
+new IntersectionObserver(([e]) => { if (e.isIntersecting && !timer) show(cur); }, { threshold: .3 }).observe(document.querySelector('.screen'));
+
+// Fade sections in as they arrive.
+const rv = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); rv.unobserve(e.target); } }), { threshold: .15 });
+document.querySelectorAll('.rv').forEach(el => rv.observe(el));
+
+// Copy the clone command.
+document.getElementById('copy').addEventListener('click', e => {
+  navigator.clipboard.writeText(document.getElementById('clone').textContent).then(() => { e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = 'Copy', 1600); });
+});
+
+// GitHub stars, if GitHub answers.
+fetch('https://api.github.com/repos/siddharth1712/MotionWall').then(r => r.ok ? r.json() : null).then(j => {
+  if (!j || !(j.stargazers_count >= 5)) return;
+  const n = j.stargazers_count, s = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
+  document.querySelectorAll('[data-stars]').forEach(el => { el.textContent = '★ ' + s; el.hidden = false; });
+}).catch(() => {});
+
+// Real time on the mock clocks.
+const d = new Date();
+document.getElementById('clock').textContent = d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }).replace(',', '');
+document.getElementById('locktime').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, '');
+document.getElementById('lockdate').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+if (/iPhone|iPad|Android/i.test(navigator.userAgent) || !/Mac/i.test(navigator.platform || navigator.userAgent)) {
+  document.getElementById('specs').textContent = 'For Mac · open this page on your Mac to download';
+}
+</script>
+</body>
+</html>
