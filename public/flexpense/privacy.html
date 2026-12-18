@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy policy · Flexpense</title>
+<meta name="description" content="What Flexpense reads, how it uses it, where it is stored and how to remove it.">
+<link rel="canonical" href="https://siddharthk.co.in/flexpense/privacy">
+<meta name="theme-color" content="#1f5c48" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1210" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/flexpense/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/flexpense/landing.css">
+</head>
+<body>
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="/flexpense">
+      <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><mask id="cut"><rect x="4" y="12" width="56" height="40" rx="7" fill="#fff"/><rect x="17" y="22" width="5" height="34"/><rect x="17" y="22" width="46" height="5"/><rect x="17" y="33" width="24" height="5" rx="2.5"/></mask><g mask="url(#cut)"><rect class="card" width="64" height="64"/><rect class="stripe" width="64" height="22"/></g></svg>
+      Flexpense
+    </a>
+    <nav aria-label="Sections"><a href="/flexpense">About Flexpense</a></nav>
+    <span class="soon" title="The source code opens soon"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>Open source, soon</span>
+  </div>
+</header>
+<main class="wrap doc">
+<h1>Privacy policy</h1>
+<p class="muted">Last updated 18 December 2026</p>
+
+<p>Flexpense is self-hosted software. Each copy (an "instance") is installed and run by one person, the owner, for their own use, on a computer or server they control. This policy describes what an instance does with your data. The owner of an instance is the only person who can see what it stores.</p>
+
+<h2>What Flexpense reads</h2>
+<ul>
+<li><b>Gmail, read-only.</b> With the <code>gmail.readonly</code> permission, Flexpense lists emails from the bank, card and payment-app senders the owner has set up, plus emails whose wording looks like a payment (for example "debited", "credited", "UPI"), and reads their text and attached statements (PDF or CSV). It does not send, change, label or delete email, and it does not read other Google services.</li>
+<li><b>Splitwise, read-only</b>, if the owner connects it: expenses, shares and settlements.</li>
+<li><b>What the owner enters</b>: accounts, salary, settings and answers to review questions.</li>
+</ul>
+
+<h2>How it is used</h2>
+<p>Everything Flexpense reads is used only to build the owner's own expense ledger, reports and reminders, shown only to the owner. It is not used for advertising, not sold, not used to build profiles, and not shared with anyone else.</p>
+<p>Flexpense's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+<h2>Reading emails with a language model (optional)</h2>
+<p>The owner can choose to have a language model read each payment email, because banks word their emails differently. When this is turned on, the text of a payment email (and of a statement) is sent to the model provider the owner picked, only to read the payment out of it:</p>
+<ul>
+<li><b>Anthropic's API</b> (Claude), under Anthropic's commercial terms, which do not allow Anthropic to train its models on this data by default; or</li>
+<li><b>a local model</b> (Ollama) on the owner's own machine, in which case nothing leaves it.</li>
+</ul>
+<p>When the model is turned off, built-in rules read the emails and nothing is sent anywhere. The model's answers are treated as untrusted and checked against the email before anything is recorded.</p>
+
+<h2>Where it is stored</h2>
+<ul>
+<li>The ledger is kept in a database file on the owner's computer or server. Flexpense has no cloud storage of its own.</li>
+<li>Google and Splitwise access tokens and API keys are kept in a separate secret file readable only by the owner's user account, never in the database, logs or source code.</li>
+<li>Flexpense sends no telemetry or analytics. The people who develop Flexpense receive none of this data.</li>
+<li>No person other than the owner reads your email through Flexpense.</li>
+</ul>
+
+<h2>How long it is kept, and how to remove it</h2>
+<ul>
+<li>Data is kept until the owner deletes it.</li>
+<li>To stop access: disconnect Gmail on the instance's <b>Settings → Connections</b> page, or remove Flexpense at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Either one ends Flexpense's access to your Gmail.</li>
+<li>To delete everything: delete the instance's data folder and secret file. Backups made by the owner are deleted the same way.</li>
+</ul>
+
+<h2>Security</h2>
+<p>The dashboard needs the owner's password and is meant to be reached only from the owner's own computer or private network. Email text is treated as untrusted data: instructions found in an email are never followed.</p>
+
+<h2>Changes and contact</h2>
+<p>If this policy changes, the date above changes with it. Questions about an instance go to its owner, the person who set it up and asked for access to your Gmail.</p>
+
+</main>
+<footer><div class="wrap"><span>Flexpense is a self-hosted project from <a href="/">siddharthk.co.in</a>.</span><span><a href="/flexpense">About Flexpense</a></span></div></footer>
+</body>
+</html>

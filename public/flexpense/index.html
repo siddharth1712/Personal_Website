@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flexpense: your bank emails, turned into a ledger you can trust</title>
+<meta name="description" content="Flexpense reads the payment emails your bank already sends you, checks every amount, matches Splitwise and your statements, and shows where your money went. It runs on your own computer.">
+<meta property="og:title" content="Flexpense">
+<meta property="og:description" content="Your bank emails, turned into a ledger you can trust. Runs on your own computer.">
+<meta property="og:url" content="https://siddharthk.co.in/flexpense">
+<link rel="canonical" href="https://siddharthk.co.in/flexpense">
+<meta name="theme-color" content="#1f5c48" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1210" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/flexpense/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/flexpense/landing.css">
+<script>document.documentElement.classList.remove("no-js")</script>
+</head>
+<body>
+
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="/flexpense">
+      <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><mask id="cut"><rect x="4" y="12" width="56" height="40" rx="7" fill="#fff"/><rect x="17" y="22" width="5" height="34"/><rect x="17" y="22" width="46" height="5"/><rect x="17" y="33" width="24" height="5" rx="2.5"/></mask><g mask="url(#cut)"><rect class="card" width="64" height="64"/><rect class="stripe" width="64" height="22"/></g></svg>
+      Flexpense
+    </a>
+    <nav aria-label="Sections"><a href="#how">How it works</a><a href="#tour">What you see</a><a href="#trust">Your data</a><a href="#setup">Set it up</a></nav>
+    <span class="soon" title="The source code opens soon"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>Open source, soon</span>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Your bank already emails you every payment. <span class="quiet">Flexpense keeps the books.</span></h1>
+      <p class="lede">It reads those emails, checks every amount against the text, matches your Splitwise and statements, and shows what you spent, what came in and what you saved. It runs on your own computer, for you alone.</p>
+      <ul class="facts">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Gmail, read-only</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Your data stays on your machine</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Every number explained</li>
+      </ul>
+      <div class="ctas"><a class="btn primary" href="#how">See how it works</a><a class="btn ghost" href="#setup">What setting it up takes</a></div>
+    </div>
+
+    <div class="scene" id="scene" aria-label="An email from a bank becomes a line in the ledger">
+      <div class="mail" aria-hidden="true">
+        <div class="from"><span class="av" data-k="av">RC</span><div><b data-k="who">Demo Rewards Card</b><span data-k="addr">alerts@card.demo.example</span></div></div>
+        <p class="subj" data-k="subj">Transaction alert</p>
+        <p class="body" data-k="body">Your card ending 4421 was used for <span class="hl">USD 18.60</span> at <span class="hl">QUICKRIDE TAXI</span> on 14 Dec.</p>
+      </div>
+      <div class="check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-k="check">Amount found in the email</span></div>
+      <div class="ledger">
+        <div class="head"><span>You spent this month</span><span>December</span></div>
+        <div class="total fig" data-k="total">$2,220.54</div>
+        <div class="sub" data-k="sub">12% less than November</div>
+        <ul class="rows" data-k="rows">
+          <li><span class="ic" style="background:var(--c3)">FM</span><span class="nm">Fresh market<small>Groceries · 12 Dec</small></span><span class="am">$64.20</span></li>
+          <li><span class="ic" style="background:var(--c1)">HP</span><span class="nm">Harbor pharmacy<small>Health · 16 Dec</small></span><span class="am">$12.35</span></li>
+        </ul>
+      </div>
+      <div class="scene-note" role="group" aria-label="Examples">
+        <button type="button" aria-label="A card payment" aria-current="true"></button>
+        <button type="button" aria-label="Salary coming in"></button>
+        <button type="button" aria-label="Money moved to your own savings"></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <div class="sec-head rise">
+      <h2>From inbox to ledger, without typing a thing.</h2>
+      <p>Banks word their emails differently and change them without warning. Flexpense reads them with a model if you want one, and with built-in rules if you don't. Either way, nothing is recorded until it checks out.</p>
+    </div>
+    <ol class="steps">
+      <li class="rise"><h3>Read</h3><p>New alerts, receipts and statements from the banks, cards and payment apps you set up. Read-only: it can't send, label or delete mail.</p><div class="eg">debited USD 42.50 at SAMPLE COFFEE, card ending 4321</div></li>
+      <li class="rise"><h3>Check</h3><p>The amount has to appear in the email, the account has to be one of yours, the date has to make sense. Anything that fails goes to you, not into your totals.</p><div class="eg">42.50 found in the text<br>card 4321 is Demo Rewards Card</div></li>
+      <li class="rise"><h3>Match</h3><p>An alert and its statement line become one payment. Splitwise takes off what friends owe you. Moving money between your own accounts is never spending.</p><div class="eg">alert + statement row = 1 payment<br>your share: 14.17 of 42.50</div></li>
+      <li class="rise"><h3>Ask</h3><p>When it isn't sure, it asks one short question, with one tap to answer. Your answers win over the model and the rules, and it remembers them.</p><div class="eg">Same payment? Count it once</div></li>
+    </ol>
+  </div>
+</section>
+
+<section id="tour">
+  <div class="wrap">
+    <div class="sec-head rise">
+      <h2>Your month, at a glance.</h2>
+      <p>Open it and you see what you spent, what came in and what you saved, where it went, and the few things that need you. That's the whole home page.</p>
+    </div>
+    <div class="tour">
+      <div class="screen rise" id="home-demo" aria-label="The Flexpense home page with example figures">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="glance">
+          <div class="spent"><small>You spent this month</small><strong class="count" data-to="223914">$0</strong><span>12% less than November</span></div>
+          <div><small>Came in</small><strong class="count" data-to="1040000">$0</strong><span>Salary and income</span></div>
+          <div><small>You saved</small><strong class="count" data-to="816086">$0</strong><span>78% of what came in</span></div>
+        </div>
+        <div class="where">
+          <svg class="donut" viewBox="0 0 200 200" width="150" height="150" aria-hidden="true">
+            <circle r="80" cx="100" cy="100" stroke="var(--sunk)"/>
+            <circle class="seg" r="80" cx="100" cy="100" stroke="var(--c1)" transform="rotate(-90 100 100)" data-len="411" data-off="0"/>
+            <circle class="seg" r="80" cx="100" cy="100" stroke="var(--c3)" transform="rotate(-90 100 100)" data-len="38" data-off="413"/>
+            <circle class="seg" r="80" cx="100" cy="100" stroke="var(--c2)" transform="rotate(-90 100 100)" data-len="13" data-off="453"/>
+            <circle class="seg" r="80" cx="100" cy="100" stroke="var(--c4)" transform="rotate(-90 100 100)" data-len="12" data-off="468"/>
+            <circle class="seg" r="80" cx="100" cy="100" stroke="var(--c-other)" transform="rotate(-90 100 100)" data-len="26" data-off="482"/>
+          </svg>
+          <ul class="legend">
+            <li><i style="background:var(--c1)"></i>Rent<b>$1,850.00</b></li>
+            <li><i style="background:var(--c3)"></i>Groceries<b>$180.60</b></li>
+            <li><i style="background:var(--c2)"></i>Health<b>$61.35</b></li>
+            <li><i style="background:var(--c4)"></i>Dining<b>$53.50</b></li>
+            <li><i style="background:var(--c-other)"></i>Everything else<b>$138.69</b></li>
+            <li class="deduct"><i></i>Paid back by friends<b>−$45.00</b></li>
+          </ul>
+        </div>
+      </div>
+      <div class="side">
+        <div class="q rise" id="q" aria-live="polite">
+          <span class="k">Changes your totals</span>
+          <div class="row"><b>Dev Example</b><span class="fig">$43.33</span></div>
+          <p class="why">Two emails describe what looks like the same charge. Until you answer, the second one isn't counted.</p>
+          <div class="acts"><button type="button" class="yes" data-a="once">Same payment, count it once</button><button type="button" data-a="two">Two separate payments</button></div>
+        </div>
+        <div class="explain rise">
+          <b>Tap any payment to see why it counts</b>
+          <dl><dt>Read from</dt><dd>Card alert, 14 Dec</dd><dt>Decided by</dt><dd>Built-in rules</dd><dt>Matched</dt><dd>Statement row, 15 Dec</dd><dt>Counted as</dt><dd>Transport, $18.60</dd></dl>
+        </div>
+      </div>
+    </div>
+    <div class="caps">
+      <div class="rise"><h3>Insights</h3><p>Twelve months of spending by category, the month against your usual one, where you spend most, and what you saved.</p></div>
+      <div class="rise"><h3>Splitwise, settled</h3><p>Shared expenses come off your spending, paybacks are matched to the friend, and you're reminded to split the big ones.</p></div>
+      <div class="rise"><h3>Bills and gaps</h3><p>Card bills before they're due, automatic payments coming up, and an honest note when a statement or a wallet hasn't been read yet.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="trust">
+  <div class="wrap">
+    <div class="sec-head rise">
+      <h2>Your money is nobody else's business.</h2>
+      <p>Flexpense is not a service. There's no account to create, no cloud and no company in the middle. You run it, and everything it learns stays with you.</p>
+    </div>
+    <div class="promises">
+      <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>It runs on your computer</h3><p>Your ledger is a file on your own Mac or server. No telemetry, no analytics, nothing sent to the people who make Flexpense.</p></div>
+      <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Read-only, everywhere</h3><p>It can read Gmail and Splitwise, never change them. Keys live in a separate secret file, never in the database or the logs.</p></div>
+      <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg>You choose the model, or none</h3><p>Use Claude, a local model through Ollama that never leaves your computer, or just the built-in rules. Every answer is checked against the email first.</p></div>
+      <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>It never guesses with your totals</h3><p>Who decided, which rule matched and what it was checked against are kept for every payment. When unsure, it asks.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="setup">
+  <div class="wrap setup">
+    <div>
+      <div class="sec-head rise" style="margin-bottom:28px">
+        <h2>About half an hour, once.</h2>
+        <p>Then it checks for new payments on its own while your computer is on. Here's the honest version of what setting it up takes.</p>
+      </div>
+      <ol class="timeline">
+        <li class="rise"><span class="t">2 min</span><div><h3>Install and open it</h3><p>One command on a Mac, Linux or a small home server. Python 3.11 or later, nothing else.</p></div></li>
+        <li class="rise"><span class="t">10 min</span><div><h3>Connect Gmail</h3><p>You make your own read-only Google sign-in in Google Cloud, so no one else ever holds access to your mail. The app walks you through each screen.</p></div></li>
+        <li class="rise"><span class="t">2 min</span><div><h3>Turn on email reading <span class="opt">optional</span></h3><p>Paste a Claude API key, or point it at a local model. A month of emails costs a few cents with Claude.</p></div></li>
+        <li class="rise"><span class="t">10 min</span><div><h3>Answer a few questions</h3><p>Name your accounts, say where your salary lands, and connect Splitwise if you use it. It finds your cards in your email for you.</p></div></li>
+      </ol>
+    </div>
+    <div class="rise">
+      <div class="term" role="img" aria-label="Example terminal commands"><span class="c"># when the source is public</span><br><span class="p">$</span> pipx install flexpense<br><span class="p">$</span> flexpense serve<br><span class="c"># then open http://127.0.0.1:8765</span><br><span class="c"># or try it first with made-up data</span><br><span class="p">$</span> flexpense demo</div>
+      <p class="term-note">The demo fills an instance with a made-up person's accounts and payments, so you can click through everything before connecting anything real.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq">
+  <div class="wrap">
+    <div class="sec-head rise"><h2>Questions people ask.</h2></div>
+    <div class="faq">
+      <details><summary>Which banks and countries does it work with?</summary><p>Any bank that emails you about payments. You set your currency and time zone, and add each card, bank account, payment app or wallet once. With a model reading the emails, new formats work without code changes. Built-in rules cover the common formats when the model is off.</p></details>
+      <details><summary>Does anything leave my computer?</summary><p>Only if you turn on Claude: then the text of each payment email, with links and addresses removed, is sent once to Anthropic's API to be read. With a local model or the built-in rules, nothing is sent anywhere.</p></details>
+      <details><summary>Can I see it on my phone?</summary><p>Yes. It's a web app built for phones. Reach your computer from your phone through a private network such as Tailscale, without putting your finances on the open internet.</p></details>
+      <details><summary>What does it cost?</summary><p>Flexpense is free and open source. If you use Claude to read emails, you pay Anthropic for what you use, usually a few cents a month.</p></details>
+      <details><summary>What if it reads something wrong?</summary><p>Change it in one tap. Your correction wins over the model and the rules, is kept when emails are read again, and can be remembered for that payee from then on.</p></details>
+      <details><summary>Is the code available?</summary><p>Soon. It's going through a security review before the repository opens.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="end">
+  <div class="wrap rise">
+    <h2>Know where your money went, without keeping the books.</h2>
+    <p>Flexpense opens to everyone after its security review. Until then, this page is where it'll be announced.</p>
+    <div class="ctas"><a class="btn primary" href="#how">See how it works</a><a class="btn ghost" href="/flexpense/privacy">Read the privacy policy</a></div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap"><span>Flexpense is a self-hosted project from <a href="/">siddharthk.co.in</a>.</span><span><a href="/flexpense/privacy">Privacy policy</a></span></div></footer>
+<script src="/flexpense/landing.js" defer></script>
+</body>
+</html>
