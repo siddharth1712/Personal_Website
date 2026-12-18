@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Flexpense: your bank emails, turned into a ledger you can trust</title>
+<title>Flexpense: a self-hosted expense tracker that reads your bank emails</title>
 <meta name="description" content="Flexpense reads the payment emails your bank already sends you, checks every amount, matches Splitwise and your statements, and shows where your money went. It runs on your own computer.">
 <meta property="og:title" content="Flexpense">
-<meta property="og:description" content="Your bank emails, turned into a ledger you can trust. Runs on your own computer.">
+<meta property="og:description" content="A self-hosted expense tracker that reads your bank emails.">
 <meta property="og:url" content="https://siddharthk.co.in/flexpense">
 <link rel="canonical" href="https://siddharthk.co.in/flexpense">
 <meta name="theme-color" content="#1f5c48" media="(prefers-color-scheme: light)">
@@ -32,8 +32,8 @@
 <section class="hero">
   <div class="wrap">
     <div>
-      <h1>Your bank already emails you every payment. <span class="quiet">Flexpense keeps the books.</span></h1>
-      <p class="lede">It reads those emails, checks every amount against the text, matches your Splitwise and statements, and shows what you spent, what came in and what you saved. It runs on your own computer, for you alone.</p>
+      <h1>A self-hosted expense tracker that reads your bank emails</h1>
+      <p class="lede">Flexpense finds the payment alerts and statements in your Gmail, checks each amount and records it. You see what you spent, what came in and what you saved each month. It runs on your own computer, so your data stays with you.</p>
       <ul class="facts">
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Gmail, read-only</li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Your data stays on your machine</li>
@@ -70,8 +70,8 @@
 <section class="band" id="how">
   <div class="wrap">
     <div class="sec-head rise">
-      <h2>From inbox to ledger, without typing a thing.</h2>
-      <p>Banks word their emails differently and change them without warning. Flexpense reads them with a model if you want one, and with built-in rules if you don't. Either way, nothing is recorded until it checks out.</p>
+      <h2>How it works</h2>
+      <p>Banks word their emails differently. Flexpense can read them with a language model, or with built-in rules if you'd rather not use one. A payment is only recorded once it passes these checks.</p>
     </div>
     <ol class="steps">
       <li class="rise"><h3>Read</h3><p>New alerts, receipts and statements from the banks, cards and payment apps you set up. Read-only: it can't send, label or delete mail.</p><div class="eg">debited USD 42.50 at SAMPLE COFFEE, card ending 4321</div></li>
@@ -85,8 +85,8 @@
 <section id="tour">
   <div class="wrap">
     <div class="sec-head rise">
-      <h2>Your month, at a glance.</h2>
-      <p>Open it and you see what you spent, what came in and what you saved, where it went, and the few things that need you. That's the whole home page.</p>
+      <h2>The home page</h2>
+      <p>What you spent, what came in and what you saved this month, spending by category, and anything waiting for your answer.</p>
     </div>
     <div class="tour">
       <div class="screen rise" id="home-demo" aria-label="The Flexpense home page with example figures">
@@ -130,7 +130,7 @@
     </div>
     <div class="caps">
       <div class="rise"><h3>Insights</h3><p>Twelve months of spending by category, the month against your usual one, where you spend most, and what you saved.</p></div>
-      <div class="rise"><h3>Splitwise, settled</h3><p>Shared expenses come off your spending, paybacks are matched to the friend, and you're reminded to split the big ones.</p></div>
+      <div class="rise"><h3>Splitwise</h3><p>Shared expenses come off your spending, paybacks are matched to the friend, and you're reminded to split the big ones.</p></div>
       <div class="rise"><h3>Bills and gaps</h3><p>Card bills before they're due, automatic payments coming up, and an honest note when a statement or a wallet hasn't been read yet.</p></div>
     </div>
   </div>
@@ -139,14 +139,14 @@
 <section class="band" id="trust">
   <div class="wrap">
     <div class="sec-head rise">
-      <h2>Your money is nobody else's business.</h2>
-      <p>Flexpense is not a service. There's no account to create, no cloud and no company in the middle. You run it, and everything it learns stays with you.</p>
+      <h2>Where your data goes</h2>
+      <p>Flexpense isn't a hosted service. You install it on your own computer, it keeps everything in a file there, and it has no server of its own to send anything to.</p>
     </div>
     <div class="promises">
       <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>It runs on your computer</h3><p>Your ledger is a file on your own Mac or server. No telemetry, no analytics, nothing sent to the people who make Flexpense.</p></div>
       <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Read-only, everywhere</h3><p>It can read Gmail and Splitwise, never change them. Keys live in a separate secret file, never in the database or the logs.</p></div>
       <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg>You choose the model, or none</h3><p>Use Claude, a local model through Ollama that never leaves your computer, or just the built-in rules. Every answer is checked against the email first.</p></div>
-      <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>It never guesses with your totals</h3><p>Who decided, which rule matched and what it was checked against are kept for every payment. When unsure, it asks.</p></div>
+      <div class="rise"><h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>It records why each payment counts</h3><p>For every payment it keeps which email it came from, which rule or model decided, and what it was checked against. When it isn't sure, it asks you.</p></div>
     </div>
   </div>
 </section>
@@ -155,8 +155,8 @@
   <div class="wrap setup">
     <div>
       <div class="sec-head rise" style="margin-bottom:28px">
-        <h2>About half an hour, once.</h2>
-        <p>Then it checks for new payments on its own while your computer is on. Here's the honest version of what setting it up takes.</p>
+        <h2>Setting it up</h2>
+        <p>Setup takes about 30 minutes. After that, Flexpense checks Gmail for new payments every hour while your computer is on.</p>
       </div>
       <ol class="timeline">
         <li class="rise"><span class="t">2 min</span><div><h3>Install and open it</h3><p>One command on a Mac, Linux or a small home server. Python 3.11 or later, nothing else.</p></div></li>
@@ -174,7 +174,7 @@
 
 <section class="band" id="faq">
   <div class="wrap">
-    <div class="sec-head rise"><h2>Questions people ask.</h2></div>
+    <div class="sec-head rise"><h2>Questions</h2></div>
     <div class="faq">
       <details><summary>Which banks and countries does it work with?</summary><p>Any bank that emails you about payments. You set your currency and time zone, and add each card, bank account, payment app or wallet once. With a model reading the emails, new formats work without code changes. Built-in rules cover the common formats when the model is off.</p></details>
       <details><summary>Does anything leave my computer?</summary><p>Only if you turn on Claude: then the text of each payment email, with links and addresses removed, is sent once to Anthropic's API to be read. With a local model or the built-in rules, nothing is sent anywhere.</p></details>
@@ -188,8 +188,8 @@
 
 <section class="end">
   <div class="wrap rise">
-    <h2>Know where your money went, without keeping the books.</h2>
-    <p>Flexpense opens to everyone after its security review. Until then, this page is where it'll be announced.</p>
+    <h2>Coming soon</h2>
+    <p>The code will be published on GitHub after a security review.</p>
     <div class="ctas"><a class="btn primary" href="#how">See how it works</a><a class="btn ghost" href="/flexpense/privacy">Read the privacy policy</a></div>
   </div>
 </section>
