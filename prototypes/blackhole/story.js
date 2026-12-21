@@ -1,5 +1,7 @@
 // The story: how scroll maps to depth, which section shows at which depth,
-// the depth gauge, project hot spots and the ending.
+// the depth gauge, project hot spots and the ending, and the text that rides on
+// the scene itself: flare labels, the photon-ring timeline and live physics.
+import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=4';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.
@@ -73,7 +75,8 @@ const SPOTS = [
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 
-export function createStory({ scrollTo }) {
+export function createStory({ scrollTo, rsOverC }) {
+  const SIDE = new Set(['about', 'projects', 'timeline', 'papers', 'contact']);
   const els = SECTIONS.map((s) => ({ ...s, el: document.getElementById(s.id) }));
   const root = document.documentElement;
   const canvasEl = document.getElementById('gl');
@@ -105,23 +108,92 @@ export function createStory({ scrollTo }) {
   // Project rows <-> hot spots.
   const hover = SPOTS.map(() => 0);
   const hoverTarget = SPOTS.map(() => 0);
-  document.querySelectorAll('#projects [data-spot]').forEach((row) => {
-    const i = +row.dataset.spot;
-    const on = () => { hoverTarget[i] = 1; };
-    const off = () => { hoverTarget[i] = 0; };
-    row.addEventListener('pointerenter', on);
-    row.addEventListener('pointerleave', off);
-    row.addEventListener('focusin', on);
-    row.addEventListener('focusout', off);
+  // A tour: one flare at a time brightens and its project opens in the list,
+  // moving on every few seconds. Pointing at a row or a flare picks it.
+  const rows = [...document.querySelectorAll('#projects [data-spot]')];
+  let pointed = -1, cycleT = 0, cycleI = 0;
+  const pick = (i) => { pointed = i; cycleI = i; cycleT = 0; };
+  const unpick = (i) => { if (pointed === i) pointed = -1; };
+  rows.forEach((row, i) => {
+    row.addEventListener('pointerenter', () => pick(i));
+    row.addEventListener('pointerleave', () => unpick(i));
+    row.addEventListener('focusin', () => pick(i));
+    row.addEventListener('focusout', () => unpick(i));
+    row.addEventListener('click', (e) => { if (!e.target.closest('a')) pick(i); });
   });
 
-  // Touch screens have no hover: light each flare in turn while the projects
-  // are on screen, and mark the matching row.
-  const rows = [...document.querySelectorAll('#projects [data-spot]')];
-  const touch = matchMedia('(hover: none)').matches;
-  let cycleT = 0, cycleI = 0;
-
   document.getElementById('again').addEventListener('click', () => scrollTo(0, true));
+
+  // --- Text on the scene ---------------------------------------------------
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const fmtMin = (sec) => {
+    if (sec >= 3600) { const h = Math.floor(sec / 3600); return h + ' h ' + Math.round((sec % 3600) / 60) + ' min'; }
+    if (sec >= 60) return Math.round(sec / 60) + ' min';
+    return sec.toFixed(sec < 10 ? 1 : 0) + ' s';
+  };
+
+  // Project names pinned to their flares, where lensing actually shows them.
+  const flareLayer = document.getElementById('flares');
+  const flares = rows.map((row, i) => {
+    const a = row.querySelector('.name');
+    const el = document.createElement(a.tagName === 'A' ? 'a' : 'div');
+    el.className = 'flare' + (row.classList.contains('soon') ? ' soon' : '');
+    el.tabIndex = -1; // the same links are in the list, for keyboards and screen readers
+    if (a.tagName === 'A') { el.href = a.href; if (a.target) { el.target = a.target; el.rel = a.rel; } }
+    const period = 2 * Math.PI * Math.sqrt(SPOTS[i].r ** 3 / 0.5) * rsOverC;
+    el.innerHTML = `<i class="ret"></i><i class="lead"></i><span class="lbl"><b>${a.textContent}</b><small>laps the hole every ${fmtMin(period)}</small></span>`;
+    el.addEventListener('pointerenter', () => pick(i));
+    el.addEventListener('pointerleave', () => unpick(i));
+    flareLayer.append(el);
+    return { el, lbl: el.querySelector('.lbl'), x: 0, y: 0, seen: false, w: 0 };
+  });
+
+  document.fonts?.ready.then(() => { for (const f of flares) f.w = 0; ringLoop = 0; });
+
+  // The timeline rides the photon ring: light orbits the hole at 1.5 Rₛ, so the
+  // past keeps coming back around. Written just inside the shadow's edge.
+  const ring = document.getElementById('ring');
+  const ringPath = document.createElementNS(SVGNS, 'path');
+  ringPath.id = 'ring-path';
+  const ringText = document.createElementNS(SVGNS, 'text');
+  const ringTP = document.createElementNS(SVGNS, 'textPath');
+  ringTP.setAttribute('href', '#ring-path');
+  const entries = [...document.querySelectorAll('#timeline .years li')].map((li) => [li.querySelector('time').textContent, li.dataset.short]);
+  for (let k = 0; k < 3; k++) for (const [y, t] of entries) {
+    const a = document.createElementNS(SVGNS, 'tspan'); a.setAttribute('class', 'yr'); a.textContent = y + '\u2002';
+    const b = document.createElementNS(SVGNS, 'tspan'); b.textContent = t + '\u2003\u2003';
+    ringTP.append(a, b);
+  }
+  ringText.append(ringTP);
+  ring.append(ringPath, ringText);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ringLoop = 0; // length of one pass through the timeline, in px
+
+  // Live readouts: each side section opens with what its words would sound
+  // like back on Earth, sent from this depth.
+  const strips = [];
+  for (const s of els) {
+    if (!SIDE.has(s.id)) continue;
+    const tx = document.createElement('p');
+    tx.className = 'tx';
+    tx.setAttribute('aria-hidden', 'true');
+    tx.innerHTML = '<svg viewBox="0 0 96 14" preserveAspectRatio="none"><path/></svg><span></span>';
+    s.el.prepend(tx);
+    strips.push({ s, path: tx.querySelector('path'), text: tx.querySelector('span') });
+  }
+  const live = (k) => [...document.querySelectorAll(`[data-live="${k}"]`)];
+  const liveEls = { tau: live('tau'), total: live('total'), stretch: live('stretch') };
+  const setLive = (k, v) => { for (const e of liveEls[k]) if (e.textContent !== v) e.textContent = v; };
+  const tauAt = (rr) => (2 / 3) * Math.pow(rr, 1.5) * rsOverC;
+  setLive('total', fmtMin(tauAt(radiusAt(0)) - tauAt(radiusAt(1))));
+  let txTimer = 0, wavePhase = 0;
+  const tidalEl = document.getElementById('h-tidal');
+  const sci = (x) => {
+    if (x >= 0.01) return x.toFixed(x < 1 ? 2 : 1) + ' g';
+    const e = Math.floor(Math.log10(x));
+    const sup = String(e).replace(/[-0-9]/g, (c) => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]);
+    return (x / 10 ** e).toFixed(1) + ' × 10' + sup + ' g';
+  };
 
   const state = {
     flash: 0,
@@ -129,8 +201,7 @@ export function createStory({ scrollTo }) {
     scrim: new Float32Array(4),
   };
 
-  const SIDE = new Set(['about', 'projects', 'timeline', 'papers', 'contact']);
-  state.update = (p, r, dt) => {
+  state.update = (p, r, dt, cam) => {
     let side = 0, centre = 0, sideEl = null;
     for (const s of els) {
       const o = smooth(s.s0 - FADE, s.s0, p) * (1 - smooth(s.s1, s.s1 + FADE, p));
@@ -153,15 +224,12 @@ export function createStory({ scrollTo }) {
 
     // Hot spots: faint always, bright around the projects stage, brighter on hover.
     const stage = smooth(0.26, 0.31, p) * (1 - smooth(0.45, 0.5, p));
-    if (touch) {
-      const live = stage > 0.6;
-      cycleT += dt;
-      if (cycleT > 2.6) { cycleT = 0; cycleI = (cycleI + 1) % SPOTS.length; }
-      for (let i = 0; i < SPOTS.length; i++) {
-        const on = live && i === cycleI;
-        hoverTarget[i] = on ? 1 : 0;
-        rows[i]?.classList.toggle('lit', on);
-      }
+    if (stage < 0.05) { cycleT = 0; cycleI = 0; }
+    else if (pointed < 0 && (cycleT += dt) > 5) { cycleT = 0; cycleI = (cycleI + 1) % SPOTS.length; }
+    for (let i = 0; i < SPOTS.length; i++) {
+      const on = i === cycleI;
+      hoverTarget[i] = on && stage > 0.3 ? 1 : 0;
+      rows[i]?.classList.toggle('on', on);
     }
     for (let i = 0; i < SPOTS.length; i++) {
       hover[i] += (hoverTarget[i] - hover[i]) * (1 - Math.exp(-dt * 8));
@@ -185,6 +253,135 @@ export function createStory({ scrollTo }) {
       const ch = canvasEl.clientHeight || innerHeight;
       state.scrim[3] = Math.min(0.95, Math.max(0.05, 1 - top / ch));
     } else state.scrim[3] = 0;
+    // --- Text on the scene -------------------------------------------------
+    if (cam) {
+      const W = canvasEl.clientWidth || innerWidth, H = canvasEl.clientHeight || innerHeight;
+      const c = { ...cam, W, H };
+      const r0 = Math.hypot(...cam.pos);
+      const rh = cam.pos.map((v) => v / r0);
+      const holeView = rh.map((v) => -v);
+      const hole = project(c, holeView);
+
+      // Flare labels. A label goes on the side away from the hole unless that
+      // covers the text panel or the depth gauge; if both sides do, only the
+      // ring around the flare shows.
+      const keepOut = [];
+      if (stage > 0.01) {
+        const pr = els.find((e) => e.id === 'projects').el.getBoundingClientRect();
+        keepOut.push([pr.left - 16, pr.top - 16, pr.right + 16, pr.bottom + 16]);
+        for (const g of gauge.querySelectorAll('.stop, .mark span')) {
+          const b = g.getBoundingClientRect();
+          if (b.width) keepOut.push([b.left - 10, b.top - 6, b.right + 10, b.bottom + 6]);
+        }
+        const hr = document.getElementById('hud').getBoundingClientRect();
+        keepOut.push([hr.left - 10, hr.top - 10, hr.right + 10, hr.bottom + 10]);
+      }
+      const hits = (x0, y0, x1, y1) => x0 < 4 || x1 > W - 4 || y0 < 4 || keepOut.some(([a, b, c2, d]) => x0 < c2 && x1 > a && y0 < d && y1 > b);
+      for (let i = 0; i < flares.length; i++) {
+        const fl = flares[i];
+        let vis = 0;
+        if (stage > 0.01) {
+          const om = Math.sqrt(0.5 / SPOTS[i].r ** 3);
+          const ph = SPOTS[i].phase - om * cam.time;
+          const P = [SPOTS[i].r * Math.cos(ph), 0, SPOTS[i].r * Math.sin(ph)];
+          const d = imageDir(c, P);
+          const sp = d && project(c, d);
+          if (sp && sp.x > -40 && sp.x < W + 40 && sp.y > -40 && sp.y < H + 40) {
+            if (!fl.seen) { fl.x = sp.x; fl.y = sp.y; fl.seen = true; }
+            const k = 1 - Math.exp(-dt * 30);
+            fl.x += (sp.x - fl.x) * k; fl.y += (sp.y - fl.y) * k;
+            vis = stage;
+            if (!fl.w) fl.w = fl.lbl.offsetWidth;
+            const off = W <= 760 ? 32 : 36, top = W <= 760 ? 42 : 48;
+            const R = !hits(fl.x + off, fl.y - top, fl.x + off + fl.w, fl.y - 6);
+            const L = !hits(fl.x - off - fl.w, fl.y - top, fl.x - off, fl.y - 6);
+            const preferLeft = hole ? fl.x < hole.x : false;
+            const left = preferLeft ? (L || !R) : (!R && L);
+            fl.el.classList.toggle('left', left);
+            fl.el.classList.toggle('mute', !L && !R);
+          } else fl.seen = false;
+        } else fl.seen = false;
+        fl.el.style.opacity = vis.toFixed(3);
+        fl.el.style.visibility = vis > 0.01 ? 'visible' : 'hidden';
+        fl.el.style.pointerEvents = vis > 0.6 ? 'auto' : 'none';
+        fl.el.style.transform = `translate(${fl.x.toFixed(1)}px, ${fl.y.toFixed(1)}px)`;
+        fl.el.classList.toggle('lit', hover[i] > 0.5);
+      }
+
+      // Photon-ring timeline.
+      const tl = els.find((e) => e.id === 'timeline');
+      const ringO = smooth(tl.s0 - 0.06, tl.s0, p) * (1 - smooth(tl.s1, tl.s1 + 0.04, p));
+      ring.style.opacity = ringO.toFixed(3);
+      ring.style.visibility = ringO > 0.01 ? 'visible' : 'hidden';
+      if (ringO > 0.01 && r0 > 1.05) {
+        const fs = W <= 760 ? 13 : 16;
+        const th = shadowAngle(r0) - Math.atan(((fs * 0.55 + 8) / (H / 2)) * cam.tanHalf);
+        const e1 = Math.abs(rh[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        let a = [e1[1] * rh[2] - e1[2] * rh[1], e1[2] * rh[0] - e1[0] * rh[2], e1[0] * rh[1] - e1[1] * rh[0]];
+        const al = Math.hypot(...a); a = a.map((v) => v / al);
+        const bvec = [rh[1] * a[2] - rh[2] * a[1], rh[2] * a[0] - rh[0] * a[2], rh[0] * a[1] - rh[1] * a[0]];
+        const N = 160, pts = [];
+        for (let k = 0; k < N; k++) {
+          const ph = (k / N) * 2 * Math.PI;
+          const v = holeView.map((h, j) => Math.cos(th) * h + Math.sin(th) * (Math.cos(ph) * a[j] + Math.sin(ph) * bvec[j]));
+          const sp = project(c, v);
+          pts.push(sp && sp.x > -W * 0.4 && sp.x < W * 1.4 && sp.y > -H * 0.4 && sp.y < H * 1.4 ? sp : null);
+        }
+        // Longest unbroken run of points on screen.
+        let best = [], run = [];
+        const start = pts.findIndex((q) => !q);
+        for (let k = 0; k <= N; k++) {
+          const q = start < 0 ? pts[k % N] : pts[(start + k) % N];
+          if (q && !(start < 0 && k === N)) run.push(q); else { if (run.length > best.length) best = run; run = []; }
+        }
+        if (run.length > best.length) best = run;
+        if (best.length > 3) {
+          let area = 0;
+          for (let k = 0; k < best.length - 1; k++) area += best[k].x * best[k + 1].y - best[k + 1].x * best[k].y;
+          if (area < 0) best.reverse(); // clockwise on screen, so letters stand upright on the outside
+          ringPath.setAttribute('d', 'M' + best.map((q) => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join('L'));
+          ringText.style.fontSize = fs + 'px';
+          if (!ringLoop) { const n = ringTP.getComputedTextLength(); if (n > 0) ringLoop = n / 3; }
+          // Slow drift with time, faster with scroll: old light circling.
+          const off = ringLoop ? -(((still ? 0 : cam.time * 9) + p * 5200) % ringLoop) : 0;
+          ringTP.setAttribute('startOffset', off.toFixed(1));
+        } else ring.style.visibility = 'hidden';
+      }
+    }
+
+    // Signal strip: the waveform Earth would receive from this depth.
+    const S = stretch(r);
+    wavePhase += dt * (Number.isFinite(S) ? 9 / S : 0);
+    for (const st of strips) {
+      if (st.s.el.style.visibility === 'hidden') continue;
+      let d = '';
+      if (Number.isFinite(S)) {
+        const lam = Math.min(10 * S, 900), amp = 5.5 * Math.min(1, 1.6 / Math.sqrt(S));
+        for (let x = 0; x <= 96; x += 1.5) d += (x ? 'L' : 'M') + x + ' ' + (7 - amp * Math.sin(((x / lam) - wavePhase) * 2 * Math.PI)).toFixed(2);
+      } else d = 'M0 7L96 7';
+      st.path.setAttribute('d', d);
+    }
+    txTimer += dt;
+    if (txTimer > 0.1) {
+      txTimer = 0;
+      let line;
+      if (r > 1) {
+        const oct = Math.log2(S);
+        const pitch = oct < 0.15 ? 'barely lower' : `${oct.toFixed(1)} octave${oct < 0.95 ? '' : 's'} down`;
+        line = `Earth hears this ${S.toFixed(S < 10 ? 1 : 0)}× slower` + (innerWidth > 760 ? `, ${pitch}` : '');
+      } else line = 'No path out: nothing sent from here reaches Earth';
+      for (const st of strips) if (st.s.el.style.visibility !== 'hidden' && st.text.textContent !== line) st.text.textContent = line;
+      setLive('tau', fmtMin(tauAt(r)));
+      setLive('stretch', S.toFixed(1) + '×');
+      if (tidalEl) tidalEl.textContent = sci(tidalG(r)) + ' head to toe';
+    }
+
+    // Spaghettification: in the last moments tides win, and so they do on the page.
+    const sy = 1 + 0.55 * smooth(0.925, 0.968, p);
+    const ct = els.find((e) => e.id === 'contact').el;
+    ct.style.setProperty('--sy', sy.toFixed(3));
+    ct.style.setProperty('--sx', (1 / Math.sqrt(sy)).toFixed(3));
+
   };
   return state;
 }
