@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Siddharth Khandelwal</title>
+<meta name="description" content="Siddharth Khandelwal is an AI researcher working on speech-to-speech models, vision-language-action models and diffusion models." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..500&family=Schibsted+Grotesk:wght@400..600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    color-scheme: dark;
+    --void: #000;
+    --star: #ede8e0;
+    --dim: #c9c5bc;
+    --faint: #95918a;
+    --accent: #e8c48a;
+    --display: "Fraunces", Georgia, serif;
+    --text: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--void); color: var(--star); overscroll-behavior: none; overflow-x: clip; }
+  body { font: 450 17px/1.6 var(--text); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; background-image: linear-gradient(currentColor, currentColor); background-size: 100% 1px; background-position: 0 100%; background-repeat: no-repeat; padding-bottom: 1px; }
+  a:hover { background-size: 100% 2px; }
+  :focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; }
+
+  #gl { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; display: block; }
+  #scroll { height: 2400vh; }
+
+  /* Sections sit directly on space. A soft scrim keeps text legible over the disk. */
+  .sec { position: fixed; z-index: 2; opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(var(--drift, 0)); }
+  .sec.live { pointer-events: auto; }
+  .sec { text-shadow: 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(0,0,0,.55); }
+  .side { left: clamp(20px, 7vw, 120px); top: 50%; translate: 0 -50%; width: min(34rem, calc(100vw - 40px)); }
+  .side::before { content: ""; position: absolute; inset: -18vh -14vw -18vh -30vw; z-index: -1; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(0,0,0,.45), rgba(0,0,0,.25) 60%, transparent); }
+
+  h1, h2 { font-family: var(--display); font-weight: 450; font-variation-settings: 'SOFT' 30; margin: 0; letter-spacing: -0.015em; }
+  h2 { font-size: clamp(34px, 4.2vw, 56px); line-height: 1.04; margin-bottom: 0.45em; }
+  .lede { color: var(--dim); font-size: 17px; max-width: 32rem; margin: 0 0 1.6em; }
+  p { margin: 0 0 1em; max-width: 34rem; }
+
+  /* Hero */
+  #hero { left: 0; right: 0; top: 11vh; text-align: center; }
+  #hero h1 { font-size: clamp(46px, 7.4vw, 118px); line-height: 0.95; }
+  #hero p { margin: 1.1em auto 0; color: var(--dim); font-size: 17px; max-width: none; }
+  #cue { position: fixed; z-index: 2; bottom: 5.5vh; left: 0; right: 0; text-align: center; color: var(--dim); font-size: 14px; text-shadow: 0 0 10px #000; pointer-events: none; }
+  #cue::after { content: ""; display: block; margin: 12px auto 0; width: 1px; height: 40px; background: linear-gradient(var(--star), transparent); animation: drip 2.4s ease-in-out infinite; }
+  #cue small { display: block; margin-top: 4px; color: var(--faint); font-size: 13px; }
+  #cue .coarse { display: none; }
+  @media (pointer: coarse) { #cue .fine { display: none; } #cue .coarse { display: block; } }
+  /* Free look: drag the sky; vertical swipes stay with the page on touch. */
+  html { touch-action: pan-y; }
+  body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none; }
+  #reset-view { position: fixed; z-index: 4; right: clamp(20px, 2.4vw, 36px); bottom: 22px; padding: 7px 12px; border-radius: 6px;
+    border: 1px solid rgba(237,232,224,.3); background: rgba(0,0,0,.45); color: var(--star); font: 500 13px var(--text); cursor: pointer;
+    opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+  #reset-view.on { opacity: 1; visibility: visible; }
+  #reset-view:hover { border-color: var(--accent); color: var(--accent); }
+  @keyframes drip { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
+
+  /* Projects */
+  .orbits { list-style: none; margin: 0; padding: 0; }
+  .orbits li { padding: 14px 0 16px; border-top: 1px solid rgba(237,232,224,.14); }
+  .orbits li:last-child { border-bottom: 1px solid rgba(237,232,224,.14); }
+  .orbits .name { font-family: var(--display); font-weight: 500; font-size: 30px; line-height: 1.1; color: var(--star); background: none; padding: 0; }
+  .orbits .name:hover, .orbits li:focus-within .name { color: var(--accent); }
+  .orbits p { margin: 4px 0 0; color: var(--dim); font-size: 16px; }
+  .orbits .where { color: var(--faint); font-size: 14px; }
+  .orbits .soon .name { color: var(--faint); }
+  .orbits li.lit .name { color: var(--accent); }
+  .papers .short { display: none; }
+
+  /* Timeline: a real sequence, so years lead each row */
+  .years { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 5.2rem 1fr; row-gap: 10px; }
+  .years li { display: contents; }
+  .years time { font-family: var(--display); font-weight: 500; color: var(--accent); font-size: 19px; font-variant-numeric: lining-nums; line-height: 1.35; }
+  .years span { font-size: 16px; color: var(--star); }
+
+  /* Papers */
+  .papers { list-style: none; margin: 0; padding: 0; }
+  .papers li { margin: 0 0 18px; }
+  .papers h3 { font-family: var(--display); font-weight: 500; font-size: 20px; line-height: 1.25; margin: 0 0 4px; }
+  .papers .venue { color: var(--dim); font-size: 15px; margin: 0 0 4px; }
+  .papers .links { font-size: 15px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .papers .note { color: var(--star); }
+
+  /* Horizon */
+  #horizon { left: 0; right: 0; top: 50%; translate: 0 -50%; text-align: center; padding: 0 24px; }
+  #horizon::before { content: ""; position: absolute; inset: -20vh 10vw; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(0,0,0,.8), rgba(0,0,0,.5) 60%, transparent); }
+  #horizon p { font-family: var(--display); font-style: italic; font-weight: 450; font-size: clamp(30px, 4vw, 54px); line-height: 1.15; max-width: 22ch; margin: 0 auto; }
+  #horizon .after { font: 450 17px/1.5 var(--text); font-style: normal; color: var(--dim); margin-top: 1.2em; max-width: none; }
+
+  /* Contact */
+  #contact .mail { font-family: var(--display); font-weight: 500; font-size: clamp(22px, 2.4vw, 32px); }
+  #contact ul { list-style: none; margin: 1.4em 0 0; padding: 0; display: flex; gap: 22px; flex-wrap: wrap; font-size: 16px; }
+  #contact .where { color: var(--dim); margin-top: 1.4em; font-size: 15px; }
+
+  /* End */
+  #end { left: 0; right: 0; top: 50%; translate: 0 -50%; text-align: center; color: #1a1712; text-shadow: none; }
+  #end p { font-family: var(--display); font-weight: 450; font-size: clamp(26px, 3vw, 40px); margin: 0 auto 0.8em; max-width: none; }
+  #again { font: 500 15px var(--text); color: #1a1712; background: transparent; border: 1px solid #1a1712; border-radius: 999px; padding: 10px 22px; cursor: pointer; }
+  #again:hover { background: #1a1712; color: #fff; }
+
+  /* Depth gauge: the scroll position on the real radial scale */
+  #gauge, #hud { opacity: var(--chrome, 1); }
+  #gauge { position: fixed; z-index: 3; right: clamp(16px, 3vw, 44px); top: 50%; translate: 0 -50%; height: 62vh; width: 150px; pointer-events: none; }
+  #gauge .track { position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: rgba(237,232,224,.18); }
+  #gauge .needle { position: absolute; right: -4px; width: 9px; height: 1px; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: top 0.1s linear; }
+  #gauge .mark { position: absolute; right: 0; width: 6px; height: 1px; background: rgba(237,232,224,.35); }
+  #gauge .mark span { position: absolute; right: 12px; top: -8px; white-space: nowrap; font-size: 12px; color: var(--faint); text-shadow: 0 0 10px rgba(0,0,0,.7); }
+  #gauge .mark i { font-style: normal; margin-left: 6px; color: var(--faint); opacity: 0.7; }
+  #gauge .stop { position: absolute; right: -4px; translate: 0 -50%; pointer-events: auto; background: none; border: 0; padding: 4px 14px 4px 8px; font: 500 14px var(--text); color: var(--dim); cursor: pointer; text-align: right; text-shadow: 0 0 10px rgba(0,0,0,.7); }
+  #gauge .stop::after { content: ""; position: absolute; right: 0; top: 50%; width: 9px; height: 9px; translate: 0 -50%; border-radius: 50%; border: 1px solid rgba(237,232,224,.45); background: var(--void); }
+  #gauge .stop:hover, #gauge .stop.here { color: var(--star); }
+  #gauge .stop.here::after { border-color: var(--accent); background: var(--accent); }
+  #gauge .mark span { right: 18px; }
+  #gauge .mark { width: 5px; }
+
+  /* Instruments */
+  #hud { position: fixed; z-index: 3; left: clamp(20px, 2.4vw, 36px); bottom: 22px; font-size: 13px; text-shadow: 0 0 10px rgba(0,0,0,.7); line-height: 1.75; color: var(--dim); pointer-events: none; font-variant-numeric: tabular-nums; }
+  #hud div { display: grid; grid-template-columns: 9.5rem auto; }
+  #hud b { font-weight: 400; color: var(--faint); }
+  #hud span { color: var(--star); }
+  #h-fps { display: none; }
+  body.dev #h-fps { display: inline; }
+  body.dev .fpsrow { display: grid; }
+  .fpsrow { display: none !important; }
+  body.dev .fpsrow { display: grid !important; }
+  body.nohud #hud, body.nohud #gauge { display: none; }
+
+  #panel { position: fixed; z-index: 9; top: 12px; right: 12px; width: 300px; max-height: 90vh; overflow: auto; background: rgba(8,9,12,.92); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 10px 12px; font: 11px ui-monospace, Menlo, monospace; display: none; }
+  #panel.open { display: block; }
+  #panel label { display: grid; grid-template-columns: 90px 1fr 48px; gap: 8px; align-items: center; margin: 4px 0; }
+  #panel span { text-align: right; opacity: 0.7; }
+  #err { position: fixed; inset: 20px; display: none; white-space: pre-wrap; font: 12px ui-monospace, monospace; color: #ff8a8a; background: rgba(0,0,0,.85); padding: 16px; z-index: 10; overflow: auto; }
+
+  /* Phones: the hole takes the top of the screen, the text the bottom. */
+  @media (max-width: 760px) {
+    body { font-size: 15px; line-height: 1.5; }
+    .side { left: 20px; top: auto; bottom: max(7vh, 40px); translate: 0 0; width: calc(100vw - 68px); }
+    .side::before { inset: -8vh -30vw -12vh -20vw; }
+    h2 { font-size: 32px; margin-bottom: 0.4em; }
+    p { margin-bottom: 0.75em; }
+    .lede, .orbits .where { display: none; }
+
+    #hero { top: auto; bottom: 17vh; }
+    #hero h1 { font-size: 12.6vw; line-height: 1; }
+    #hero p { font-size: 15px; margin-top: 0.8em; }
+    #cue { bottom: calc(2vh + env(safe-area-inset-bottom)); }
+    #cue::after { height: 28px; margin-top: 8px; }
+    #reset-view { right: calc(16px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); }
+
+    .orbits li { padding: 10px 0 12px; }
+    .orbits .name { font-size: 24px; }
+    .orbits p { font-size: 14.5px; }
+
+    .years { grid-template-columns: 3.4rem 1fr; row-gap: 7px; }
+    .years time { font-size: 16px; }
+    .years span { font-size: 14px; line-height: 1.4; }
+
+    .papers li { margin-bottom: 13px; }
+    .papers h3 { font-size: 19px; }
+    .papers .sub, .papers .full { display: none; }
+    .papers .short { display: inline; }
+    .papers .venue, .papers .links { display: inline; margin-right: 12px; }
+    .papers .links a + a { margin-left: 14px; }
+    .papers .venue { font-size: 13.5px; margin-bottom: 2px; }
+    .papers .links { font-size: 14px; }
+
+    #horizon p { font-size: 28px; }
+    #horizon .after { font-size: 15px; max-width: 26ch; margin-left: auto; margin-right: auto; }
+
+    #contact .mail { font-size: min(4.3vw, 26px); overflow-wrap: anywhere; }
+    #contact ul { gap: 18px; font-size: 15px; }
+
+    #gauge { width: 30px; right: calc(14px + env(safe-area-inset-right)); height: 46vh; top: 36%; }
+    #gauge .stop { font-size: 0; padding: 12px; right: -12px; }
+    #gauge .stop::after { right: 7px; }
+    #gauge .mark span { display: none; }
+
+    /* A compact readout at the top: distance and speed only. */
+    #hud { display: block; top: max(14px, env(safe-area-inset-top)); bottom: auto; left: 20px; font-size: 12px; line-height: 1.6;
+      opacity: calc(var(--chrome, 1) * var(--past-hero, 0)); }
+    #hud div { grid-template-columns: 5.4rem auto; }
+    #hud div:nth-child(2), #hud div:nth-child(4) { display: none; }
+  }
+  /* Short screens (phones turned sideways): same compact content, long lists in two columns. */
+  @media (max-height: 560px) and (min-width: 761px) {
+    body { font-size: 14px; line-height: 1.45; }
+    .side { width: min(64vw, 50rem); left: clamp(20px, 5vw, 64px); }
+    h2 { font-size: 28px; margin-bottom: 0.35em; }
+    p { margin-bottom: 0.6em; }
+    .lede, .orbits .where { display: none; }
+    #hero h1 { font-size: 8vw; }
+    #hero { top: 8vh; }
+    .orbits li { padding: 7px 0 8px; }
+    .orbits .name { font-size: 22px; }
+    .orbits p { font-size: 14px; }
+    .years { display: block; columns: 2; column-gap: 28px; }
+    .years li { display: flex; gap: 12px; break-inside: avoid; margin-bottom: 7px; }
+    .years time { font-size: 15px; flex: 0 0 2.8rem; }
+    .years span { font-size: 13.5px; line-height: 1.4; }
+    .papers { columns: 2; column-gap: 28px; }
+    .papers li { break-inside: avoid; margin-bottom: 10px; }
+    .papers h3 { font-size: 17px; }
+    .papers .sub, .papers .full { display: none; }
+    .papers .short { display: inline; }
+    .papers .venue { font-size: 13px; margin-bottom: 2px; }
+    .papers .links { font-size: 13px; }
+    #horizon p { font-size: 30px; }
+    #contact .mail { font-size: 22px; }
+    #gauge { height: 74vh; }
+    #gauge .mark span { display: none; }
+    #gauge .stop { font-size: 12px; padding: 2px 14px 2px 8px; }
+    #hud { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { #cue::after { animation: none; } }
+</style>
+</head>
+<body>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div id="scroll"></div>
+
+  <header id="hero" class="sec">
+    <h1>Siddharth Khandelwal</h1>
+    <p>AI researcher, falling into Sagittarius A*</p>
+  </header>
+  <div id="cue">Scroll to fall in<small class="fine">Drag to look around</small><small class="coarse">Swipe sideways to look around</small></div>
+  <button id="reset-view" type="button">Reset view</button>
+
+  <section id="about" class="sec side" aria-label="About">
+    <h2>Hello, I’m Siddharth.</h2>
+    <p>I’m a Research Engineer at <a href="https://www.fastcode.ai/" target="_blank" rel="noopener">Fast Code AI</a>, where I’m a core engineer on a full-duplex speech-to-speech model for a Bay Area voice AI startup, across modeling, training and evaluation.</p>
+    <p>I also helped build CausalDriveBench, a benchmark for causal reasoning in driving models, and led Odo, a diffusion model for body reshaping that was an oral at WACV 2026.</p>
+    <p>Before that I studied Electrical Engineering at <a href="https://www.iitb.ac.in/" target="_blank" rel="noopener">IIT Bombay</a> and spent a year at Texas Instruments.</p>
+  </section>
+
+  <section id="projects" class="sec side" aria-label="Projects">
+    <h2>Things in orbit</h2>
+    <p class="lede">Nothing can orbit closer than 3 Rₛ without spiralling in. Sagittarius A* has real flares: hot spots circling just outside that line. Here, each one is a project.</p>
+    <ul class="orbits">
+      <li data-spot="0">
+        <a class="name" href="/motionwall">MotionWall</a>
+        <p>Any video as your Mac’s wallpaper, in 4K, behind your icons. Free and open source.</p>
+        <p class="where">On this site</p>
+      </li>
+      <li data-spot="1">
+        <a class="name" href="https://research.fastcode.ai/odo" target="_blank" rel="noopener">Odo</a>
+        <p>Depth-guided diffusion that reshapes bodies in photos while keeping the person recognisable.</p>
+        <p class="where">Project site, opens in a new tab</p>
+      </li>
+      <li data-spot="2" class="soon">
+        <span class="name">Next launch</span>
+        <p>Something new is on its way in.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="timeline" class="sec side" aria-label="Timeline">
+    <h2>Light from the past</h2>
+    <p class="lede">At 1.5 Rₛ light itself orbits, so old light keeps coming back around.</p>
+    <ol class="years">
+      <li><time>2023</time><span>Graduated from IIT Bombay: B.Tech in Electrical Engineering, minors in AI and Computer Science.</span></li>
+      <li><time>2023</time><span>Joined Texas Instruments as a Software Application Engineer.</span></li>
+      <li><time>2024</time><span>Best Paper Award at the IEEE Applied Sensing Conference.</span></li>
+      <li><time>2024</time><span>Joined Fast Code AI as an Associate Researcher under Prof. Arjun Jain.</span></li>
+      <li><time>2025</time><span>Became a Research Engineer and started on speech-to-speech models.</span></li>
+      <li><time>2025</time><span>Odo accepted as an oral at WACV 2026, top 5% of submissions.</span></li>
+      <li><time>2026</time><span>CausalDriveBench accepted at NeurIPS 2026.</span></li>
+    </ol>
+  </section>
+
+  <section id="papers" class="sec side" aria-label="Papers">
+    <h2>What escapes</h2>
+    <p class="lede">This close, almost nothing gets out. These did.</p>
+    <ul class="papers">
+      <li>
+        <h3>CausalDriveBench<span class="sub">: Evaluating Causal Reasoning in Vision-Language-Action Models for Autonomous Driving</span></h3>
+        <p class="venue">NeurIPS 2026, Evaluations &amp; Datasets Track. Poster.</p>
+        <p class="links"><a href="https://arxiv.org/abs/2609.32157" target="_blank" rel="noopener">arXiv</a></p>
+      </li>
+      <li>
+        <h3>Odo<span class="sub">: Depth-Guided Diffusion for Identity-Preserving Body Reshaping</span></h3>
+        <p class="venue">WACV 2026. <span class="note">Oral, top 5% of submissions.</span></p>
+        <p class="links"><a href="https://arxiv.org/abs/2508.13065" target="_blank" rel="noopener">arXiv</a><a href="https://research.fastcode.ai/odo" target="_blank" rel="noopener">Project page</a></p>
+      </li>
+      <li>
+        <h3><span class="full">IoT-based Sensing System for Thrips Pest and Disease Management in Onion Crop</span><span class="short">IoT sensing for thrips pests</span></h3>
+        <p class="venue">IEEE Applied Sensing Conference 2024. <span class="note">Best Paper Award.</span></p>
+        <p class="links"><a href="https://ieeexplore.ieee.org/document/10466190" target="_blank" rel="noopener">Paper</a></p>
+      </li>
+      <li>
+        <h3>Lunar Exploration through Chipsats</h3>
+        <p class="venue">International Astronautical Congress 2020</p>
+        <p class="links"><a href="https://dl.iafastro.directory/event/IAC-2020/paper/59667/" target="_blank" rel="noopener">Paper</a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="horizon" class="sec" aria-label="Event horizon">
+    <p>You just crossed the event horizon. You didn’t feel a thing.</p>
+    <p class="after">Nothing gets back out from here. Every path now leads to the centre.</p>
+  </section>
+
+  <section id="contact" class="sec side" aria-label="Contact">
+    <h2>Every path leads here</h2>
+    <p class="lede">Say hello, about research, a project, or black holes.</p>
+    <a class="mail" href="mailto:siddharth.khandelwal2001@gmail.com">siddharth.khandelwal2001@gmail.com</a>
+    <ul>
+      <li><a href="https://github.com/siddharth1712" target="_blank" rel="noopener">GitHub</a></li>
+      <li><a href="https://www.linkedin.com/in/siddharth-khandelwal-711370193/" target="_blank" rel="noopener">LinkedIn</a></li>
+      <li><a href="/Resume.pdf" target="_blank" rel="noopener">Resume</a></li>
+    </ul>
+    <p class="where">Bangalore, India</p>
+  </section>
+
+  <section id="end" class="sec" aria-label="The end">
+    <p>That was the centre.</p>
+    <button id="again" type="button">Fall again</button>
+  </section>
+
+  <nav id="gauge" aria-label="Depth"><div class="track"><div class="needle"></div></div></nav>
+
+  <div id="hud" aria-hidden="true">
+    <div><b>Distance</b><span id="h-r"></span></div>
+    <div><b></b><span id="h-km"></span></div>
+    <div><b>Falling at</b><span id="h-v"></span></div>
+    <div><b>Your time to centre</b><span id="h-tau"></span></div>
+    <div class="fpsrow"><b>Render</b><span id="h-fps"></span></div>
+  </div>
+
+  <div id="panel"></div>
+  <pre id="err"></pre>
+
+  <script type="module" src="./main.js?v=3"></script>
+</body>
+</html>
