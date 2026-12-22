@@ -1,5 +1,5 @@
-import { radiusAt as storyRadius, createStory } from './story.js?v=17';
-import { createPlasma } from './plasma.js?v=5';
+import { radiusAt as storyRadius, createStory } from './story.js?v=18';
+import { createPlasma } from './plasma.js?v=8';
 import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=3';
 
 // Sagittarius A*: M = 4.3e6 solar masses.
@@ -11,7 +11,7 @@ const params = {
   diskTemp: 2300,
   doppler: 0.35,
   diskGain: 24,
-  plasmaGain: 0.25,
+  plasmaGain: 8,
   saturation: 1.3,
   diskSat: 2.2,
   grain: 1.0,

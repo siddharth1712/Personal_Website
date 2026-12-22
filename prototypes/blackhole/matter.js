@@ -114,6 +114,10 @@ export function createMatter() {
     frame(view) {
       frameData.view = view;
       frameData.list.length = 0;
+      for (const s of systems) {
+        s.dE = s.pE === undefined ? 0 : s.E - s.pE; s.pE = s.E;
+        s.dX = s.pX === undefined ? 0 : s.X - s.pX; s.pX = s.X;
+      }
       if (ready && !still) {
         for (const s of systems) {
           if (!s.n || !s.rect || s.E <= 0 || s.X >= 1 || (s.E >= 1 && s.X <= 0)) continue;

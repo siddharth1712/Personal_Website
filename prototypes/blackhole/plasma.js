@@ -24,6 +24,7 @@ uniform float uTime, uDiskT, uDoppler;
 uniform vec4 uStream; uniform float uStreamA;
 uniform float uShock;
 uniform float uSmall;              // 1 on phone-sized screens: shorter, dimmer streaks
+uniform vec2 uDEX;                 // change in arrival/departure since last frame (motion blur)
 out vec2 vQ;      // along (px from tail), across (-1..1)
 out float vLen, vW;
 out vec3 vHeat;   // temperature, intensity, unused
@@ -32,20 +33,30 @@ const float TAU = 6.2831853;
 vec2 V() { return vec2(-uU.y, uU.x); }
 vec2 toPx(vec2 F) { return uC + F.x * uU + F.y * V(); }
 
+// Paths return (x, y) in the disk's screen frame, the angle, and the radius.
 // Gas leaving the disk: from a disk orbit at radius rs to the letter at (rt, at).
-vec3 inPath(float u, float rs, float rt, float a0, float dA) {
+vec4 inPath(float u, float rs, float rt, float a0, float dA) {
   float e = u * u * (3.0 - 2.0 * u);
   float rho = rs + (rt - rs) * (1.0 - pow(1.0 - u, 2.2));
   float th = a0 + dA * e;
   float sq = uTilt + (1.0 - uTilt) * smoothstep(0.3, 1.0, u);
-  return vec3(rho * cos(th), rho * sin(th) * sq, th);
+  return vec4(rho * cos(th), rho * sin(th) * sq, th, rho);
 }
-// Gas falling back: spiralling down onto the disk plane and into the shadow.
-vec3 outPath(float u, float rt, float at, float rEnd, float turn) {
+// Gas falling back: spiralling down onto the disk plane.
+vec4 outPath(float u, float rt, float at, float rEnd, float turn) {
   float rho = rt + (rEnd - rt) * pow(u, 1.7);
   float th = at + uSpin * u * u * turn * sqrt(rt / max(rho, uR * 0.5));
   float sq = 1.0 - (1.0 - uTilt) * smoothstep(0.0, 0.8, u);
-  return vec3(rho * cos(th), rho * sin(th) * sq, th);
+  return vec4(rho * cos(th), rho * sin(th) * sq, th, rho);
+}
+// Radius in Rₛ for a screen radius (the shadow edge is the critical impact
+// parameter, about 2.6 Rₛ), and the disk's temperature there: the same
+// Novikov-Thorne profile the disk shader uses, inner edge 3 Rₛ.
+float rsOf(float rho) { return max(2.6 * rho / uR, 3.05); }
+float diskTemp(float r) {
+  float f = (1.0 - sqrt(3.0 / r)) / (r * r * r);
+  float fmax = (1.0 / 7.0) * pow(36.0 / 147.0, 3.0);
+  return uDiskT * pow(max(f / fmax, 0.0), 0.25);
 }
 
 void main() {
@@ -53,7 +64,7 @@ void main() {
   vec2 q = vec2(corner == 1 || corner == 2 || corner == 4 ? 1.0 : 0.0,
                 corner == 2 || corner == 4 || corner == 5 ? 1.0 : -1.0);
   vec2 head, tail;
-  float T, I = 0.0, onDisk = 0.0, th = 0.0;
+  float T, I = 0.0, onDisk = 0.0, th = 0.0, rS = 30.0, soft = 0.0;
   float r1 = aA.z, r2 = aA.w, r3 = aB.x;
 
   if (uMode == 0) {
@@ -61,41 +72,50 @@ void main() {
     vec2 t = tgt - uC;
     float rt = length(t);
     float at = atan(dot(t, V()), dot(t, uU));
-    float Tcool = uDiskT * 1.2, Thot = uDiskT * (1.55 + 0.6 * r3);
-    // Cooler gas is far dimmer per grain (Planck); lift it so the letters
-    // still read as glowing embers while they are gas.
-    const float EMBER = 5.0;
+    // In the letters the gas has cooled to a dull ember; on the way it has
+    // the temperature of the disk at its radius, so it matches the disk.
+    // Cool gas is far dimmer (Planck), so the embers are lifted to read.
+    const float EMBER = 4.0;
+    float Tember = uDiskT * 1.05;
+    float u, du, landed, fade;
+    vec4 h, b;
     if (uEX.y <= 0.0) {
-      // Arriving: reading order, a little scattered.
-      float order = 0.65 * (aA.y / uWH.y) + 0.35 * (aA.x / uWH.x);
-      float u = clamp((uEX.x - 0.5 * order - 0.12 * r1) / 0.38, 0.0, 1.0);
+      // Arriving, in reading order.
+      float order = 0.7 * (aA.y / uWH.y) + 0.3 * (aA.x / uWH.x);
+      u = clamp((uEX.x - 0.5 * order - 0.05 * r1) / 0.42, 0.0, 1.0);
       if (u <= 0.0) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
-      float a0 = r2 * TAU, rs = uR * (1.15 + 1.9 * r3);
-      float dA = mod(uSpin * (at - a0), TAU);
-      dA = uSpin * (dA + (r3 < 0.5 ? 0.0 : TAU));
-      vec3 h = inPath(u, rs, rt, a0, dA), b = inPath(max(0.0, u - 0.025), rs, rt, a0, dA);
-      head = u >= 1.0 ? tgt : toPx(h.xy);
-      tail = u >= 1.0 ? tgt : toPx(b.xy);
-      th = h.z;
-      onDisk = 1.0 - smoothstep(0.0, 0.6, u);
-      float hot = pow(1.0 - u, 0.6);
-      T = mix(Tcool, Thot, hot);
-      I = mix(EMBER * 0.6, 1.0, hot) * (1.0 - smoothstep(0.86, 1.0, uEX.x)) * min(1.0, u * 6.0);
+      du = clamp(uDEX.x / 0.42, -0.03, 0.03);
+      float a0 = r2 * TAU, rs = uR * (1.12 + 1.6 * r3 * r3);
+      float dA = uSpin * mod(uSpin * (at - a0), TAU);
+      h = inPath(u, rs, rt, a0, dA);
+      b = inPath(clamp(u - du, 0.0, 1.0), rs, rt, a0, dA);
+      landed = smoothstep(0.55, 1.0, u);
+      onDisk = 1.0 - smoothstep(0.0, 0.5, u);
+      fade = (1.0 - smoothstep(0.86, 1.0, uEX.x)) * smoothstep(0.0, 0.06, u);
     } else {
-      // Leaving: nearest the hole first.
+      // Leaving: nearest the hole first, as one front.
       float far = length(uCss) * 0.8;
-      float u = clamp((uEX.y - 0.38 * clamp(rt / far, 0.0, 1.0) - 0.14 * r1) / 0.48, 0.0, 1.0);
-      // Each grain ends up somewhere in the disk, not all at one radius.
-      float rEnd = uR * (1.05 + 1.9 * r2 * r2), turn = 1.4 + 2.4 * r3;
-      vec3 h = outPath(u, rt, at, rEnd, turn), b = outPath(max(0.0, u - 0.025), rt, at, rEnd, turn);
-      head = toPx(h.xy); tail = toPx(b.xy);
-      th = h.z;
-      onDisk = smoothstep(0.3, 1.0, u);
-      T = mix(Tcool, Thot * 1.3, smoothstep(0.0, 1.0, u));
-      // Dimmer per grain as the gas bunches up, gone as it merges with the disk.
-      I = smoothstep(0.0, 0.1, uEX.y) * mix(EMBER * 0.6, 0.45, smoothstep(0.0, 0.5, u)) * (1.0 - smoothstep(0.55, 1.0, u));
+      u = clamp((uEX.y - 0.4 * clamp(rt / far, 0.0, 1.0) - 0.05 * r1) / 0.5, 0.0, 1.0);
+      du = clamp(uDEX.y / 0.5, -0.03, 0.03);
+      float rEnd = uR * (1.1 + 1.6 * r2 * r2), turn = 1.6 + 1.2 * r3;
+      h = outPath(u, rt, at, rEnd, turn);
+      b = outPath(clamp(u - du, 0.0, 1.0), rt, at, rEnd, turn);
+      landed = 1.0 - smoothstep(0.0, 0.45, u);
+      onDisk = smoothstep(0.35, 1.0, u);
+      // Merges into the disk's own light as it settles there.
+      fade = 1.0 - smoothstep(0.7, 1.0, u);
     }
-    I *= aB.y;
+    // A little turbulence while it is in flight.
+    vec2 turb = vec2(sin(uTime * 1.3 + r1 * 40.0), cos(uTime * 1.1 + r2 * 40.0)) * 2.5 * (1.0 - landed);
+    head = toPx(h.xy) + turb; tail = toPx(b.xy) + turb;
+    th = h.z;
+    rS = rsOf(h.w);
+    // Torn-off gas stays ember-hot while it is between the letters and the
+    // disk, and takes on the disk's own temperature as it reaches it.
+    float ember = max(landed, 0.6 * (1.0 - onDisk));
+    soft = landed;
+    T = mix(diskTemp(rS), Tember, ember);
+    I = mix(1.0, EMBER, ember) * fade * aB.y;
   } else if (uMode == 1) {
     // A stream of gas from a project's name to its flare.
     vec2 p0 = uStream.xy, p1 = uStream.zw, d = p1 - p0;
@@ -107,8 +127,8 @@ void main() {
     float tb = max(0.0, tt - 0.018);
     head = mix(mix(p0, m, tt), mix(m, p1, tt), tt) + off;
     tail = mix(mix(p0, m, tb), mix(m, p1, tb), tb) + off;
-    T = uDiskT * (1.1 + 0.6 * tt);
-    I = uStreamA * pow(sin(tt * 3.14159), 0.6) * 0.8;
+    T = uDiskT * 1.15;
+    I = uStreamA * pow(sin(tt * 3.14159), 0.6) * 2.0;
   } else {
     // The horizon shock: rings of hot gas running out past the screen.
     // Grains run along the ring, so it reads as one thin front of light.
@@ -124,10 +144,11 @@ void main() {
     I = pow(1.0 - ek, 2.5) * (k == 0.0 ? 0.55 : 0.25);
   }
 
-  // Relativistic beaming: gas on the disk side coming toward you is bluer
-  // and brighter, as in the disk itself.
-  float vlos = 0.42 * cos(th) * uLos * onDisk;
-  float g = mix(1.0, 1.0 / max(1.0 - vlos, 0.3), uDoppler);
+  // Relativistic beaming at the local orbital speed: gas on the side coming
+  // toward you is bluer and brighter, as in the disk itself.
+  float v = sqrt(0.5 / rS) * onDisk;
+  float vlos = v * cos(th) * uLos;
+  float g = mix(1.0, sqrt(1.0 - v * v) / max(1.0 - vlos, 0.3), uDoppler);
   T *= g; I *= g * g * g;
 
   // The shadow hides gas behind the hole (its front half passes in front).
@@ -140,11 +161,14 @@ void main() {
   float len = length(d);
   vec2 dir = len > 1e-3 ? d / len : vec2(1.0, 0.0);
   vec2 nrm = vec2(-dir.y, dir.x);
-  float w = 1.15 / uPx + 0.35;
-  float cap = uMode == 0 ? (uEX.y > 0.0 ? 22.0 : 11.0) : uMode == 1 ? 14.0 : 16.0;
-  cap *= mix(1.0, 0.7, uSmall);
-  I *= mix(1.0, 0.6, uSmall);
+  // Motion blur: the streak is where the grain went during this frame, and
+  // its light is spread along it, so fast gas is longer and fainter.
+  // Settled grains are wider so the letters glow as one smooth surface.
+  float w = (0.8 / uPx + 0.3) * (1.0 + 0.9 * soft);
+  float cap = 60.0;
+  I *= mix(1.0, 0.7, uSmall);
   if (len > cap) { tail = head - dir * cap; len = cap; }
+  I *= (1.5 * w) / (len + 1.5 * w);
   vec2 base = tail - dir * w;
   float span = len + 2.0 * w;
   vec2 pos = base + dir * (q.x * span) + nrm * (q.y * w);
@@ -260,6 +284,7 @@ export function createPlasma(gl) {
       gl.uniform4f(u.uRect, r.left, r.top, r.width / s.w0, r.height / s.h0);
       gl.uniform2f(u.uWH, s.w0, s.h0);
       gl.uniform2f(u.uEX, s.E, s.X);
+      gl.uniform2f(u.uDEX, s.dE || 0, s.dX || 0);
       gl.bindVertexArray(c.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, s.n);
     }
