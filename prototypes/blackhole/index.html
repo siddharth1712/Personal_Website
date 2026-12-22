@@ -68,20 +68,6 @@
   .tx path { fill: none; stroke: var(--accent); stroke-width: 1.2; vector-effect: non-scaling-stroke; opacity: .9; }
   .sec { transform-origin: 30% 50%; }
 
-  /* Words made of disk light: they condense out of the hole's direction and
-     get stretched back into it. --in and --out come from the scroll. */
-  #matter { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 2; pointer-events: none; }
-  .w { display: inline-block;
-    --k: clamp(0, (var(--in, 1) - var(--d, 0)) * 2.5, 1);
-    --q: clamp(0, (var(--out, 0) - var(--d2, 0)) * 2.5, 1);
-    --pull: calc((1 - var(--k)) * 0.45 + var(--q) * 0.92);
-    --st: calc((1 - var(--k)) * 1.6 + var(--q) * 3.5);
-    opacity: calc(var(--k) * (1 - var(--q)) * (1 - var(--q)));
-    color: color-mix(in srgb, currentColor, var(--accent) calc((1 - var(--k) + var(--q)) * 100%));
-    transform: translate(calc(var(--wx, 0px) * var(--pull)), calc(var(--wy, 0px) * var(--pull))) rotate(var(--wa, 0deg)) scale(calc(1 + var(--st)), calc(1 / (1 + var(--st) * 0.7))) rotate(calc(var(--wa, 0deg) * -1)); }
-  /* Settled words are plain text: no per-word transforms to composite. */
-  .calm .w { transform: none; opacity: 1; color: inherit; }
-  .sec a:not(:hover) { background-size: 100% calc(min(clamp(0, 1 - var(--out, 0) * 3, 1), clamp(0, var(--in, 1) * 2 - 1, 1)) * 1px); }
   html.ab .sec { text-shadow: calc(var(--ab) * -1px) 0 0 rgba(255,80,60,.6), calc(var(--ab) * 1px) 0 0 rgba(80,170,255,.6), 0 0 18px rgba(0,0,0,.55); }
 
   /* Project names pinned to their flares. */
@@ -276,14 +262,13 @@
     #gauge .stop { font-size: 12px; padding: 2px 14px 2px 8px; }
     #hud { display: none; }
   }
-  @media (prefers-reduced-motion: reduce) { #cue::after, .orbits li.on > p { animation: none; } .w { transform: none; opacity: 1; color: inherit; } }
+  @media (prefers-reduced-motion: reduce) { #cue::after, .orbits li.on > p { animation: none; } }
 </style>
 </head>
 <body>
   <canvas id="gl" aria-hidden="true"></canvas>
   <div id="scroll"></div>
   <div id="flares" aria-hidden="true"></div>
-  <canvas id="matter" aria-hidden="true"></canvas>
 
   <header id="hero" class="sec">
     <h1>Siddharth Khandelwal</h1>
@@ -398,6 +383,6 @@
   <div id="panel"></div>
   <pre id="err"></pre>
 
-  <script type="module" src="./main.js?v=12"></script>
+  <script type="module" src="./main.js?v=17"></script>
 </body>
 </html>

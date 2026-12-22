@@ -2,7 +2,7 @@
 // the depth gauge, project hot spots and the ending, and the text that rides on
 // the scene itself: flare labels and live physics.
 import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=5';
-import { createMatter } from './matter.js?v=12';
+import { createMatter } from './matter.js?v=13';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.
@@ -177,13 +177,8 @@ export function createStory({ scrollTo, rsOverC }) {
   }
   // Words made of disk light.
   const matter = createMatter();
-  const HEAD = { hero: '#hero h1', horizon: '#horizon .big' };
-  for (const s of els) {
-    if (!WIN[s.id]) continue;
-    const h = s.el.querySelector(HEAD[s.id] || 'h2');
-    s.head = h ? matter.heading(h, s.id === 'hero' ? 4200 : s.id === 'horizon' ? 2800 : 2200) : null;
-    s.prose = matter.prose(s.el, 'h1, h2, .big, .tx');
-  }
+  const BUDGET = { hero: 9000, about: 16000, projects: 12000, timeline: 16000, papers: 16000, horizon: 9000, contact: 10000 };
+  for (const s of els) if (WIN[s.id]) s.sys = matter.section(s.el, BUDGET[s.id]);
   let introStart = null;
   (document.fonts?.ready || Promise.resolve()).then(() => { introStart = performance.now() + 250; });
   const P_HORIZON = progressAtRadius(1);
@@ -211,7 +206,7 @@ export function createStory({ scrollTo, rsOverC }) {
     c[k] = v;
     if (k.charCodeAt(0) === 45) el.style.setProperty(k, v); else el.style[k] = v;
   };
-  const layers = ['gl', 'flares', 'matter'].map((id) => document.getElementById(id));
+  const layers = ['gl', 'flares'].map((id) => document.getElementById(id));
   const projEl = document.getElementById('projects'), hudEl = document.getElementById('hud');
   const nameEls = rows.map((row) => row.querySelector('.name'));
   const contactEl = els.find((e) => e.id === 'contact');
@@ -241,6 +236,7 @@ export function createStory({ scrollTo, rsOverC }) {
   }
 
   const state = {
+    plasma: matter.frameData,
     flash: 0,
     spots: new Float32Array(SPOTS.length * 4),
     scrim: new Float32Array(4),
@@ -271,16 +267,18 @@ export function createStory({ scrollTo, rsOverC }) {
         const IN = w[0] === null ? (introStart === null ? 0 : Math.min(1, Math.max(0, (now - introStart) / 3400))) : Math.min(1, Math.max(0, (p - w[0]) / (w[1] - w[0])));
         const OUT = Math.min(1, Math.max(0, (p - w[2]) / (w[3] - w[2])));
         s.IN = IN; s.OUT = OUT;
-        o = smooth(0, 0.2, IN) * (1 - smooth(0.75, 1, OUT));
+        o = matter.textOpacity(IN, OUT);
       } else if (w) { s.IN = 1; s.OUT = 0; }
-      if (SIDE.has(s.id) && o > side) { side = o; sideI = els.indexOf(s); }
-      if (s.id === 'horizon') centre = o;
+      // The scrim behind the text darkens as soon as the gas starts to arrive.
+      const sc = w && !matter.still ? smooth(0, 0.3, s.IN) * (1 - smooth(0.5, 1, s.OUT)) : o;
+      if (SIDE.has(s.id) && sc > side) { side = sc; sideI = els.indexOf(s); }
+      if (s.id === 'horizon') centre = sc;
       put(s.el, 'opacity', o.toFixed(3));
       put(s.el, 'visibility', o > 0.01 ? 'visible' : 'hidden');
-      s.el.classList.toggle('live', w && !matter.still ? s.IN > 0.9 && s.OUT < 0.1 && o > 0.5 : o > 0.6);
+      s.el.classList.toggle('live', w && !matter.still ? s.IN > 0.95 && s.OUT < 0.05 : o > 0.6);
       // Drift through the frame as you fall past it. Set as a plain transform:
       // a custom property here would restyle every word in the section.
-      if (o > 0.01) {
+      if (o > 0.01 || (w && s.IN > 0 && s.OUT < 1)) {
         const mid = (Math.max(s.s0, 0) + Math.min(s.s1, 1)) / 2;
         const drift = Math.round((mid - p) * 120);
         put(s.el, 'transform', `translate(${shx}px, ${shy + drift}px)` + (s === contactEl && sy > 1.0005 ? ` scale(${(1 / Math.sqrt(sy)).toFixed(3)}, ${sy.toFixed(3)})` : ''));
@@ -348,7 +346,7 @@ export function createStory({ scrollTo, rsOverC }) {
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
       const Ux = dot(e1, right), Uy = -dot(e1, up), Vx = dot(e2, right), Vy = -dot(e2, up);
       const Ul = Math.hypot(Ux, Uy) || 1, cr = Ux * Vy - Uy * Vx;
-      view = { C, R, U: [Ux / Ul, Uy / Ul], tilt: Math.min(1, Math.max(0.12, Math.abs(cr) / Ul)), spin: cr >= 0 ? 1 : -1, accent: c0, time: cam.time };
+      view = { C, R, U: [Ux / Ul, Uy / Ul], tilt: Math.min(1, Math.max(0.12, Math.abs(cr) / Ul)), spin: cr >= 0 ? 1 : -1, los: -dot(e2, f), time: cam.time };
 
       // Flare labels. A label goes on the side away from the hole unless that
       // covers the text panel or the depth gauge; if both sides do, only the
@@ -434,10 +432,9 @@ export function createStory({ scrollTo, rsOverC }) {
     if (view) {
       for (const s of els) {
         if (!WIN[s.id]) continue;
-        if (s.head) { s.head.E = Math.min(1, s.IN / 0.7); s.head.X = Math.min(1, s.OUT / 0.75); }
-        matter.setProse(s.prose, Math.max(0, (s.IN - 0.15) / 0.85), s.OUT, view.C);
+        s.sys.E = s.IN; s.sys.X = s.OUT;
       }
-      if (eS > 0 && eS < 1) matter.shock(eS, view.C, view.R);
+      if (eS > 0 && eS < 1) matter.shock(eS);
       matter.frame(view);
     }
 

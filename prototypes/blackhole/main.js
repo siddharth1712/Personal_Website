@@ -1,4 +1,5 @@
-import { radiusAt as storyRadius, createStory } from './story.js?v=12';
+import { radiusAt as storyRadius, createStory } from './story.js?v=17';
+import { createPlasma } from './plasma.js?v=5';
 import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=3';
 
 // Sagittarius A*: M = 4.3e6 solar masses.
@@ -10,6 +11,7 @@ const params = {
   diskTemp: 2300,
   doppler: 0.35,
   diskGain: 24,
+  plasmaGain: 0.25,
   saturation: 1.3,
   diskSat: 2.2,
   grain: 1.0,
@@ -473,6 +475,7 @@ function scrollToProgress(p, instant) {
   window.scrollTo({ top: p * max, behavior: 'instant' });
 }
 const story = createStory({ scrollTo: scrollToProgress, rsOverC: RS_OVER_C });
+const plasma = createPlasma(gl);
 
 // --- HUD ---------------------------------------------------------------------
 const hud = {
@@ -722,6 +725,9 @@ function frame(now) {
   gl.uniform3fv(su.uCamF, f);
   gl.uniform1f(su.uTanHalf, tanHalf);
   draw();
+  // The words' gas, lit like the disk, before bloom picks it up.
+  plasma(story.plasma, { cssW: canvas.clientWidth || innerWidth, cssH: canvas.clientHeight || innerHeight, pxW: hdr.w,
+    wb: whiteBalance(), diskT: params.diskTemp, doppler: params.doppler, sat: params.diskSat, gain: params.diskGain * params.plasmaGain }, vao);
 
   passMark('bloom');
   // Bloom: downsample chain...
