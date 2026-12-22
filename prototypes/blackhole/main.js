@@ -1,4 +1,4 @@
-import { radiusAt as storyRadius, createStory } from './story.js?v=4';
+import { radiusAt as storyRadius, createStory } from './story.js?v=11';
 import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=3';
 
 // Sagittarius A*: M = 4.3e6 solar masses.
@@ -521,6 +521,7 @@ let frameAvg = 16.7, minFrame = 1000, qTimer = -2, hudTimer = 0;
 const cue = document.getElementById('cue');
 
 let simCap = 0; // debug: pretend the browser caps the frame rate (__bh.simCap(30))
+let storyMs = 0;
 function frame(now) {
   if (simCap && now - last < 1000 / simCap - 3) { requestAnimationFrame(frame); return; }
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -880,6 +881,9 @@ function frame(now) {
     if (Math.abs(next - renderScale) > 0.02) { renderScale = next; allocGeo(); }
   }
 
+  const sT = performance.now();
+  story.update(progress, r, dt, { pos, f, right, up, tanHalf, time: ((now - t0) / 1000) * params.timeScale });
+  storyMs += (performance.now() - sT - storyMs) * 0.1;
   // HUD + overlay text.
   hudTimer += dt;
   if (hudTimer > 0.08) {
@@ -892,7 +896,6 @@ function frame(now) {
     hud.fps.textContent = (1000 / frameAvg).toFixed(0) + ' fps · ' + (gpuMs > 0 ? gpuMs.toFixed(1) + ' ms gpu · ' : '') + geo.w + '×' + geo.h + (CHECKER ? ' ½' : '') + ' → ' + outW + '×' + outH;
     if (statsEl) statsEl.textContent = hud.fps.textContent + ' · dpr ' + (window.devicePixelRatio || 1) + (capMs ? ' · cap ' + (1000 / capMs).toFixed(0) : '') + ' · s ' + renderScale.toFixed(2) + ' · ' + (1000 / frameAvg).toFixed(1) + 'fps · vs ' + minFrame.toFixed(1) + (ceil < 9 ? ' · ceil ' + ceil.toFixed(2) : '');
   }
-  story.update(progress, r, dt, { pos, f, right, up, tanHalf, time: ((now - t0) / 1000) * params.timeScale });
   cue.style.opacity = 1 - smooth(0.0, 0.03, progress);
 
   if (!noRaf) requestAnimationFrame(frame);
@@ -972,6 +975,7 @@ window.__bh = {
     return { ms: +((performance.now() - t) / n).toFixed(2), w: geo.w, h: geo.h };
   },
   simCap(fps) { simCap = fps; },
+  get storyMs() { return +storyMs.toFixed(3); },
   get quality() { return { renderScale, outLevel, capMs, frameAvg, probe }; },
   setChecker(on) { CHECKER = !!on; params.autoQuality = 0; allocGeo(); },
   setScale(sc) { params.autoQuality = 0; renderScale = sc; allocGeo(); },

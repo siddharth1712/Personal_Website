@@ -55,19 +55,26 @@ export function project(cam, view) {
 }
 
 // Where the camera sees a point P (direct image, the one that bends least).
-export function imageDir(cam, P) {
+// hint (optional): an object that keeps the last answer, so a target that
+// moves a little between frames is found again in a few steps.
+export function imageDir(cam, P, hint) {
   const r0 = Math.hypot(...cam.pos), rh = cam.pos.map((c) => c / r0);
   const rP = Math.hypot(...P), Ph = P.map((c) => c / rP);
   const cd = Math.min(1, Math.max(-1, dot(rh, Ph)));
   const dphi = Math.acos(cd);
   if (dphi < 1e-3 || dphi > Math.PI - 1e-3) return null;
   const t = unit([Ph[0] - cd * rh[0], Ph[1] - cd * rh[1], Ph[2] - cd * rh[2]]);
-  let lo = 0, hi = Math.PI;
-  for (let i = 0; i < 26; i++) {
+  let lo = 0, hi = Math.PI, n = 26;
+  if (hint && hint.th !== undefined) {
+    const a = Math.max(0, hint.th - 0.05), b = Math.min(Math.PI, hint.th + 0.05);
+    if (sweepRadius(r0, a, dphi) < rP && !(sweepRadius(r0, b, dphi) < rP)) { lo = a; hi = b; n = 13; }
+  }
+  for (let i = 0; i < n; i++) {
     const mid = (lo + hi) / 2;
     if (sweepRadius(r0, mid, dphi) < rP) lo = mid; else hi = mid;
   }
   const th = (lo + hi) / 2;
+  if (hint) hint.th = th;
   return [-Math.cos(th) * rh[0] + Math.sin(th) * t[0], -Math.cos(th) * rh[1] + Math.sin(th) * t[1], -Math.cos(th) * rh[2] + Math.sin(th) * t[2]];
 }
 

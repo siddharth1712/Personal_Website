@@ -1,7 +1,8 @@
 // The story: how scroll maps to depth, which section shows at which depth,
 // the depth gauge, project hot spots and the ending, and the text that rides on
 // the scene itself: flare labels, the photon-ring timeline and live physics.
-import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=4';
+import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=5';
+import { createMatter } from './matter.js?v=11';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.
@@ -58,6 +59,18 @@ const SECTIONS = [
   { id: 'contact', s0: 0.87, s1: 0.945, nav: 'Contact' },
   { id: 'end', s0: 0.988, s1: 2, nav: null },
 ];
+// Arrival and departure of each section, in scroll progress: words condense
+// out of the disk over [in0, in1] and are pulled into the hole over [out0, out1].
+// The hero arrives on a timer when the page opens.
+const WIN = {
+  hero: [null, null, 0.008, 0.055],
+  about: [0.052, 0.10, 0.20, 0.24],
+  projects: [0.262, 0.31, 0.43, 0.47],
+  timeline: [0.50, 0.54, 0.63, 0.655],
+  papers: [0.645, 0.67, 0.75, 0.778],
+  horizon: [0.792, 0.805, 0.835, 0.858],
+  contact: [0.838, 0.87, 0.952, 0.985],
+};
 const MARKS = [
   { r: 3, label: 'Last stable orbit' },
   { r: 1.5, label: 'Photon sphere' },
@@ -181,6 +194,20 @@ export function createStory({ scrollTo, rsOverC }) {
     s.el.prepend(tx);
     strips.push({ s, path: tx.querySelector('path'), text: tx.querySelector('span') });
   }
+  // Words made of disk light.
+  const matter = createMatter();
+  const HEAD = { hero: '#hero h1', horizon: '#horizon .big' };
+  for (const s of els) {
+    if (!WIN[s.id]) continue;
+    const h = s.el.querySelector(HEAD[s.id] || 'h2');
+    s.head = h ? matter.heading(h, s.id === 'hero' ? 4200 : s.id === 'horizon' ? 2800 : 2200) : null;
+    s.prose = matter.prose(s.el, 'h1, h2, .big, .tx');
+  }
+  let introStart = null;
+  (document.fonts?.ready || Promise.resolve()).then(() => { introStart = performance.now() + 250; });
+  const P_HORIZON = progressAtRadius(1);
+  let shakeT = 0;
+
   const live = (k) => [...document.querySelectorAll(`[data-live="${k}"]`)];
   const liveEls = { tau: live('tau'), total: live('total'), stretch: live('stretch') };
   const setLive = (k, v) => { for (const e of liveEls[k]) if (e.textContent !== v) e.textContent = v; };
@@ -195,6 +222,43 @@ export function createStory({ scrollTo, rsOverC }) {
     return (x / 10 ** e).toFixed(1) + ' × 10' + sup + ' g';
   };
 
+  // Style writes go through here and are skipped when nothing changed, so
+  // an idle frame touches no styles at all.
+  const put = (el, k, v) => {
+    const c = el.__c || (el.__c = {});
+    if (c[k] === v) return;
+    c[k] = v;
+    if (k.charCodeAt(0) === 45) el.style.setProperty(k, v); else el.style[k] = v;
+  };
+  const layers = ['gl', 'ring', 'flares', 'matter'].map((id) => document.getElementById(id));
+  const projEl = document.getElementById('projects'), hudEl = document.getElementById('hud');
+  const nameEls = rows.map((row) => row.querySelector('.name'));
+  const contactEl = els.find((e) => e.id === 'contact');
+  let fixedRects = null; // the gauge and HUD: only move on resize
+  addEventListener('resize', () => { fixedRects = null; });
+  // All layout reads happen first in a frame, while layout is still clean from
+  // the last one, so writing styles never forces a second layout.
+  function readLayout() {
+    if (!fixedRects) {
+      fixedRects = [];
+      for (const g of gauge.querySelectorAll('.stop, .mark span')) {
+        const b = g.getBoundingClientRect();
+        if (b.width) fixedRects.push([b.left - 10, b.top - 6, b.right + 10, b.bottom + 6]);
+      }
+      const hr = hudEl.getBoundingClientRect();
+      fixedRects.push([hr.left - 10, hr.top - 10, hr.right + 10, hr.bottom + 10]);
+    }
+    const out = {
+      W: canvasEl.clientWidth || innerWidth, H: canvasEl.clientHeight || innerHeight,
+      proj: projEl.getBoundingClientRect(),
+      names: nameEls.map((n) => n.getBoundingClientRect()),
+      tops: innerWidth <= 760 ? els.map((e) => e.el.getBoundingClientRect().top) : null,
+    };
+    for (const fl of flares) if (!fl.w) fl.w = fl.lbl.offsetWidth;
+    matter.read();
+    return out;
+  }
+
   const state = {
     flash: 0,
     spots: new Float32Array(SPOTS.length * 4),
@@ -202,25 +266,53 @@ export function createStory({ scrollTo, rsOverC }) {
   };
 
   state.update = (p, r, dt, cam) => {
-    let side = 0, centre = 0, sideEl = null;
+    const L = readLayout();
+    let side = 0, centre = 0, sideI = -1;
+    const now = performance.now();
+
+    // Crossing the horizon: a shock of light, a jolt, colour fringes. Then the
+    // tides build until the end.
+    const eS = (p - P_HORIZON) / 0.035;
+    const hit = eS > 0 && eS < 1 ? (1 - eS) ** 2 : 0;
+    const tide = smooth(0.93, 0.98, p) * (1 - smooth(0.985, 1, p));
+    const amp = matter.still ? 0 : 9 * hit + 4 * tide;
+    shakeT += dt;
+    const shx = amp ? Math.round((Math.sin(shakeT * 47) + Math.sin(shakeT * 83 + 1.3) * 0.6) * amp * 6) / 10 : 0;
+    const shy = amp ? Math.round((Math.sin(shakeT * 59 + 0.7) + Math.sin(shakeT * 97 + 2.1) * 0.6) * amp * 6) / 10 : 0;
+    for (const el of layers) if (el) put(el, 'translate', amp ? `${shx}px ${shy}px` : '');
+    // Spaghettification: in the last moments tides win, and so they do on the page.
+    const sy = 1 + 0.55 * smooth(0.925, 0.968, p);
+
     for (const s of els) {
-      const o = smooth(s.s0 - FADE, s.s0, p) * (1 - smooth(s.s1, s.s1 + FADE, p));
-      if (SIDE.has(s.id) && o > side) { side = o; sideEl = s.el; }
+      let o = smooth(s.s0 - FADE, s.s0, p) * (1 - smooth(s.s1, s.s1 + FADE, p));
+      const w = WIN[s.id];
+      if (w && !matter.still) {
+        const IN = w[0] === null ? (introStart === null ? 0 : Math.min(1, Math.max(0, (now - introStart) / 3400))) : Math.min(1, Math.max(0, (p - w[0]) / (w[1] - w[0])));
+        const OUT = Math.min(1, Math.max(0, (p - w[2]) / (w[3] - w[2])));
+        s.IN = IN; s.OUT = OUT;
+        o = smooth(0, 0.2, IN) * (1 - smooth(0.75, 1, OUT));
+      } else if (w) { s.IN = 1; s.OUT = 0; }
+      if (SIDE.has(s.id) && o > side) { side = o; sideI = els.indexOf(s); }
       if (s.id === 'horizon') centre = o;
-      s.el.style.opacity = o.toFixed(3);
-      s.el.style.visibility = o > 0.01 ? 'visible' : 'hidden';
-      s.el.classList.toggle('live', o > 0.6);
-      // Drift through the frame as you fall past it.
-      const mid = (Math.max(s.s0, 0) + Math.min(s.s1, 1)) / 2;
-      s.el.style.setProperty('--drift', Math.round((mid - p) * 120) + 'px');
+      put(s.el, 'opacity', o.toFixed(3));
+      put(s.el, 'visibility', o > 0.01 ? 'visible' : 'hidden');
+      s.el.classList.toggle('live', w && !matter.still ? s.IN > 0.9 && s.OUT < 0.1 && o > 0.5 : o > 0.6);
+      // Drift through the frame as you fall past it. Set as a plain transform:
+      // a custom property here would restyle every word in the section.
+      if (o > 0.01) {
+        const mid = (Math.max(s.s0, 0) + Math.min(s.s1, 1)) / 2;
+        const drift = Math.round((mid - p) * 120);
+        put(s.el, 'transform', `translate(${shx}px, ${shy + drift}px)` + (s === contactEl && sy > 1.0005 ? ` scale(${(1 / Math.sqrt(sy)).toFixed(3)}, ${sy.toFixed(3)})` : ''));
+      }
     }
-    needle.style.top = (p * 100) + '%';
+    put(needle, 'top', (p * 100).toFixed(2) + '%');
     for (const { b, s } of navItems) b.classList.toggle('here', p > s.s0 - FADE && p < s.s1 + FADE);
 
     // Accent follows the Doppler shift: disk gold outside, blue inside the horizon.
     const blue = smooth(1.15, 0.8, r);
-    const c = [mix(232, 169, blue), mix(196, 193, blue), mix(138, 255, blue)].map(Math.round);
-    root.style.setProperty('--accent', `rgb(${c.join(',')})`);
+    const c0 = [mix(232, 169, blue), mix(196, 193, blue), mix(138, 255, blue)].map(Math.round);
+    put(root, '--accent', `rgb(${c0.join(',')})`);
+    let view = null;
 
     // Hot spots: faint always, bright around the projects stage, brighter on hover.
     const stage = smooth(0.26, 0.31, p) * (1 - smooth(0.45, 0.5, p));
@@ -242,39 +334,48 @@ export function createStory({ scrollTo, rsOverC }) {
     // The end: everything goes white at the centre.
     state.flash = smooth(0.965, 0.995, p);
     const chrome = 1 - smooth(0.95, 0.975, p);
-    root.style.setProperty('--chrome', chrome.toFixed(3));
-    root.style.setProperty('--past-hero', smooth(0.03, 0.07, p).toFixed(3));
+    put(root, '--chrome', chrome.toFixed(3));
+    put(root, '--past-hero', smooth(0.03, 0.07, p).toFixed(3));
     state.scrim[0] = side; state.scrim[1] = centre; state.scrim[2] = chrome;
     // Phones: tell the renderer where the text block starts, so it darkens
     // exactly the area under the text.
     if (innerWidth <= 760) {
-      const el = sideEl || els.find((e) => e.id === 'hero').el;
-      const top = el.getBoundingClientRect().top;
-      const ch = canvasEl.clientHeight || innerHeight;
+      const top = L.tops[sideI >= 0 ? sideI : 0];
+      const ch = L.H;
       state.scrim[3] = Math.min(0.95, Math.max(0.05, 1 - top / ch));
     } else state.scrim[3] = 0;
     // --- Text on the scene -------------------------------------------------
     if (cam) {
-      const W = canvasEl.clientWidth || innerWidth, H = canvasEl.clientHeight || innerHeight;
+      const W = L.W, H = L.H;
       const c = { ...cam, W, H };
       const r0 = Math.hypot(...cam.pos);
       const rh = cam.pos.map((v) => v / r0);
       const holeView = rh.map((v) => -v);
       const hole = project(c, holeView);
 
+      // Where the hole and its disk are on screen, for the particles.
+      let C = [W / 2, H / 2], R = H * 0.05;
+      if (hole) {
+        C = [hole.x, hole.y];
+        R = r0 > 1.02 ? Math.min(H * 0.6, (Math.tan(Math.min(shadowAngle(r0), 1.4)) / cam.tanHalf) * H / 2) : H * 0.12;
+      }
+      const { f, right, up } = cam;
+      let e1 = [f[2], 0, -f[0]];
+      const l1 = Math.hypot(e1[0], e1[2]);
+      e1 = l1 < 1e-3 ? right : e1.map((x) => x / l1);
+      const e2 = [e1[2], 0, -e1[0]];
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const Ux = dot(e1, right), Uy = -dot(e1, up), Vx = dot(e2, right), Vy = -dot(e2, up);
+      const Ul = Math.hypot(Ux, Uy) || 1, cr = Ux * Vy - Uy * Vx;
+      view = { C, R, U: [Ux / Ul, Uy / Ul], tilt: Math.min(1, Math.max(0.12, Math.abs(cr) / Ul)), spin: cr >= 0 ? 1 : -1, accent: c0, time: cam.time };
+
       // Flare labels. A label goes on the side away from the hole unless that
       // covers the text panel or the depth gauge; if both sides do, only the
       // ring around the flare shows.
       const keepOut = [];
       if (stage > 0.01) {
-        const pr = els.find((e) => e.id === 'projects').el.getBoundingClientRect();
-        keepOut.push([pr.left - 16, pr.top - 16, pr.right + 16, pr.bottom + 16]);
-        for (const g of gauge.querySelectorAll('.stop, .mark span')) {
-          const b = g.getBoundingClientRect();
-          if (b.width) keepOut.push([b.left - 10, b.top - 6, b.right + 10, b.bottom + 6]);
-        }
-        const hr = document.getElementById('hud').getBoundingClientRect();
-        keepOut.push([hr.left - 10, hr.top - 10, hr.right + 10, hr.bottom + 10]);
+        const pr = L.proj;
+        keepOut.push([pr.left - 16, pr.top - 16, pr.right + 16, pr.bottom + 16], ...fixedRects);
       }
       const hits = (x0, y0, x1, y1) => x0 < 4 || x1 > W - 4 || y0 < 4 || keepOut.some(([a, b, c2, d]) => x0 < c2 && x1 > a && y0 < d && y1 > b);
       for (let i = 0; i < flares.length; i++) {
@@ -284,14 +385,13 @@ export function createStory({ scrollTo, rsOverC }) {
           const om = Math.sqrt(0.5 / SPOTS[i].r ** 3);
           const ph = SPOTS[i].phase - om * cam.time;
           const P = [SPOTS[i].r * Math.cos(ph), 0, SPOTS[i].r * Math.sin(ph)];
-          const d = imageDir(c, P);
+          const d = imageDir(c, P, fl);
           const sp = d && project(c, d);
           if (sp && sp.x > -40 && sp.x < W + 40 && sp.y > -40 && sp.y < H + 40) {
             if (!fl.seen) { fl.x = sp.x; fl.y = sp.y; fl.seen = true; }
             const k = 1 - Math.exp(-dt * 30);
             fl.x += (sp.x - fl.x) * k; fl.y += (sp.y - fl.y) * k;
             vis = stage;
-            if (!fl.w) fl.w = fl.lbl.offsetWidth;
             const off = W <= 760 ? 32 : 36, top = W <= 760 ? 42 : 48;
             const R = !hits(fl.x + off, fl.y - top, fl.x + off + fl.w, fl.y - 6);
             const L = !hits(fl.x - off - fl.w, fl.y - top, fl.x - off, fl.y - 6);
@@ -301,11 +401,16 @@ export function createStory({ scrollTo, rsOverC }) {
             fl.el.classList.toggle('mute', !L && !R);
           } else fl.seen = false;
         } else fl.seen = false;
-        fl.el.style.opacity = vis.toFixed(3);
-        fl.el.style.visibility = vis > 0.01 ? 'visible' : 'hidden';
-        fl.el.style.pointerEvents = vis > 0.6 ? 'auto' : 'none';
-        fl.el.style.transform = `translate(${fl.x.toFixed(1)}px, ${fl.y.toFixed(1)}px)`;
+        put(fl.el, 'opacity', vis.toFixed(3));
+        put(fl.el, 'visibility', vis > 0.01 ? 'visible' : 'hidden');
+        put(fl.el, 'pointerEvents', vis > 0.6 ? 'auto' : 'none');
+        if (vis > 0.01) put(fl.el, 'transform', `translate(${fl.x.toFixed(1)}px, ${fl.y.toFixed(1)}px)`);
         fl.el.classList.toggle('lit', hover[i] > 0.5);
+        // The lit project in the list feeds its flare with a stream of light.
+        if (vis > 0.05 && fl.seen && hover[i] > 0.02 && rows[i]) {
+          const nm = L.names[i];
+          matter.stream(nm.left + 7, nm.top + nm.height / 2, fl.x, fl.y, vis * hover[i]);
+        }
       }
 
       // Photon-ring timeline.
@@ -376,11 +481,23 @@ export function createStory({ scrollTo, rsOverC }) {
       if (tidalEl) tidalEl.textContent = sci(tidalG(r)) + ' head to toe';
     }
 
-    // Spaghettification: in the last moments tides win, and so they do on the page.
-    const sy = 1 + 0.55 * smooth(0.925, 0.968, p);
-    const ct = els.find((e) => e.id === 'contact').el;
-    ct.style.setProperty('--sy', sy.toFixed(3));
-    ct.style.setProperty('--sx', (1 / Math.sqrt(sy)).toFixed(3));
+    state.flash = Math.max(state.flash, eS > 0 && eS < 1 ? 0.1 * (1 - eS) ** 3 : 0);
+    // Colour fringes: a custom property, but only on the text sections, and
+    // only while they are on.
+    const ab = matter.still ? 0 : Math.round((5 * hit + 3 * smooth(0.92, 0.97, p)) * 4) / 4;
+    for (const s of els) put(s.el, '--ab', ab > 0 && s.el.__c.visibility === 'visible' ? String(ab) : '0');
+    root.classList.toggle('ab', ab > 0);
+
+    // Words made of light.
+    if (view) {
+      for (const s of els) {
+        if (!WIN[s.id]) continue;
+        if (s.head) { s.head.E = Math.min(1, s.IN / 0.7); s.head.X = Math.min(1, s.OUT / 0.75); }
+        matter.setProse(s.prose, Math.max(0, (s.IN - 0.15) / 0.85), s.OUT, view.C);
+      }
+      if (eS > 0 && eS < 1) matter.shock(eS, view.C, view.R);
+      matter.frame(view);
+    }
 
   };
   return state;
