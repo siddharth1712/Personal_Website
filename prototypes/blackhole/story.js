@@ -1,8 +1,8 @@
 // The story: how scroll maps to depth, which section shows at which depth,
 // the depth gauge, project hot spots and the ending, and the text that rides on
-// the scene itself: flare labels, the photon-ring timeline and live physics.
+// the scene itself: flare labels and live physics.
 import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=5';
-import { createMatter } from './matter.js?v=11';
+import { createMatter } from './matter.js?v=12';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.
@@ -138,7 +138,6 @@ export function createStory({ scrollTo, rsOverC }) {
   document.getElementById('again').addEventListener('click', () => scrollTo(0, true));
 
   // --- Text on the scene ---------------------------------------------------
-  const SVGNS = 'http://www.w3.org/2000/svg';
   const fmtMin = (sec) => {
     if (sec >= 3600) { const h = Math.floor(sec / 3600); return h + ' h ' + Math.round((sec % 3600) / 60) + ' min'; }
     if (sec >= 60) return Math.round(sec / 60) + ' min';
@@ -161,26 +160,8 @@ export function createStory({ scrollTo, rsOverC }) {
     return { el, lbl: el.querySelector('.lbl'), x: 0, y: 0, seen: false, w: 0 };
   });
 
-  document.fonts?.ready.then(() => { for (const f of flares) f.w = 0; ringLoop = 0; });
+  document.fonts?.ready.then(() => { for (const f of flares) f.w = 0; });
 
-  // The timeline rides the photon ring: light orbits the hole at 1.5 Rₛ, so the
-  // past keeps coming back around. Written just inside the shadow's edge.
-  const ring = document.getElementById('ring');
-  const ringPath = document.createElementNS(SVGNS, 'path');
-  ringPath.id = 'ring-path';
-  const ringText = document.createElementNS(SVGNS, 'text');
-  const ringTP = document.createElementNS(SVGNS, 'textPath');
-  ringTP.setAttribute('href', '#ring-path');
-  const entries = [...document.querySelectorAll('#timeline .years li')].map((li) => [li.querySelector('time').textContent, li.dataset.short]);
-  for (let k = 0; k < 3; k++) for (const [y, t] of entries) {
-    const a = document.createElementNS(SVGNS, 'tspan'); a.setAttribute('class', 'yr'); a.textContent = y + '\u2002';
-    const b = document.createElementNS(SVGNS, 'tspan'); b.textContent = t + '\u2003\u2003';
-    ringTP.append(a, b);
-  }
-  ringText.append(ringTP);
-  ring.append(ringPath, ringText);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let ringLoop = 0; // length of one pass through the timeline, in px
 
   // Live readouts: each side section opens with what its words would sound
   // like back on Earth, sent from this depth.
@@ -230,7 +211,7 @@ export function createStory({ scrollTo, rsOverC }) {
     c[k] = v;
     if (k.charCodeAt(0) === 45) el.style.setProperty(k, v); else el.style[k] = v;
   };
-  const layers = ['gl', 'ring', 'flares', 'matter'].map((id) => document.getElementById(id));
+  const layers = ['gl', 'flares', 'matter'].map((id) => document.getElementById(id));
   const projEl = document.getElementById('projects'), hudEl = document.getElementById('hud');
   const nameEls = rows.map((row) => row.querySelector('.name'));
   const contactEl = els.find((e) => e.id === 'contact');
@@ -413,45 +394,6 @@ export function createStory({ scrollTo, rsOverC }) {
         }
       }
 
-      // Photon-ring timeline.
-      const tl = els.find((e) => e.id === 'timeline');
-      const ringO = smooth(tl.s0 - 0.06, tl.s0, p) * (1 - smooth(tl.s1, tl.s1 + 0.04, p));
-      ring.style.opacity = ringO.toFixed(3);
-      ring.style.visibility = ringO > 0.01 ? 'visible' : 'hidden';
-      if (ringO > 0.01 && r0 > 1.05) {
-        const fs = W <= 760 ? 13 : 16;
-        const th = shadowAngle(r0) - Math.atan(((fs * 0.55 + 8) / (H / 2)) * cam.tanHalf);
-        const e1 = Math.abs(rh[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-        let a = [e1[1] * rh[2] - e1[2] * rh[1], e1[2] * rh[0] - e1[0] * rh[2], e1[0] * rh[1] - e1[1] * rh[0]];
-        const al = Math.hypot(...a); a = a.map((v) => v / al);
-        const bvec = [rh[1] * a[2] - rh[2] * a[1], rh[2] * a[0] - rh[0] * a[2], rh[0] * a[1] - rh[1] * a[0]];
-        const N = 160, pts = [];
-        for (let k = 0; k < N; k++) {
-          const ph = (k / N) * 2 * Math.PI;
-          const v = holeView.map((h, j) => Math.cos(th) * h + Math.sin(th) * (Math.cos(ph) * a[j] + Math.sin(ph) * bvec[j]));
-          const sp = project(c, v);
-          pts.push(sp && sp.x > -W * 0.4 && sp.x < W * 1.4 && sp.y > -H * 0.4 && sp.y < H * 1.4 ? sp : null);
-        }
-        // Longest unbroken run of points on screen.
-        let best = [], run = [];
-        const start = pts.findIndex((q) => !q);
-        for (let k = 0; k <= N; k++) {
-          const q = start < 0 ? pts[k % N] : pts[(start + k) % N];
-          if (q && !(start < 0 && k === N)) run.push(q); else { if (run.length > best.length) best = run; run = []; }
-        }
-        if (run.length > best.length) best = run;
-        if (best.length > 3) {
-          let area = 0;
-          for (let k = 0; k < best.length - 1; k++) area += best[k].x * best[k + 1].y - best[k + 1].x * best[k].y;
-          if (area < 0) best.reverse(); // clockwise on screen, so letters stand upright on the outside
-          ringPath.setAttribute('d', 'M' + best.map((q) => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join('L'));
-          ringText.style.fontSize = fs + 'px';
-          if (!ringLoop) { const n = ringTP.getComputedTextLength(); if (n > 0) ringLoop = n / 3; }
-          // Slow drift with time, faster with scroll: old light circling.
-          const off = ringLoop ? -(((still ? 0 : cam.time * 9) + p * 5200) % ringLoop) : 0;
-          ringTP.setAttribute('startOffset', off.toFixed(1));
-        } else ring.style.visibility = 'hidden';
-      }
     }
 
     // Signal strip: the waveform Earth would receive from this depth.

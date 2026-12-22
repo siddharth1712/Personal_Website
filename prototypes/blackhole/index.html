@@ -100,11 +100,6 @@
   .flare:hover b, .flare.lit b { color: var(--accent); }
   .flare:hover .ret, .flare.lit .ret { border-color: var(--accent); scale: 1.25; }
 
-  /* The timeline, circling just inside the edge of the shadow. */
-  #ring { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: 2; pointer-events: none; opacity: 0; visibility: hidden; overflow: visible; }
-  #ring path { fill: none; }
-  #ring text { font-family: var(--display); font-style: italic; fill: var(--star); letter-spacing: .02em; }
-  #ring .yr { fill: var(--accent); font-style: normal; font-weight: 500; }
 
   #end .clocks { font: 450 16px/1.5 var(--text); color: #3a342b; max-width: 30rem; margin: 0 auto 1.6em; }
 
@@ -287,7 +282,6 @@
 <body>
   <canvas id="gl" aria-hidden="true"></canvas>
   <div id="scroll"></div>
-  <svg id="ring" aria-hidden="true"></svg>
   <div id="flares" aria-hidden="true"></div>
   <canvas id="matter" aria-hidden="true"></canvas>
 
@@ -328,15 +322,15 @@
 
   <section id="timeline" class="sec side" aria-label="Timeline">
     <h2>Light from the past</h2>
-    <p class="lede">At 1.5 Rₛ light itself goes into orbit. The light from these years is still circling the edge of the dark, coming back around as you pass.</p>
+    <p class="lede">At 1.5 Rₛ light itself goes into orbit. Down here, everything you carry is old light: the years that got me this far.</p>
     <ol class="years">
-      <li data-short="IIT Bombay, B.Tech in Electrical Engineering"><time>2023</time><span>Graduated from IIT Bombay: B.Tech in Electrical Engineering, minors in AI and Computer Science.</span></li>
-      <li data-short="Texas Instruments"><time>2023</time><span>Joined Texas Instruments as a Software Application Engineer.</span></li>
-      <li data-short="Best Paper, IEEE Applied Sensing"><time>2024</time><span>Best Paper Award at the IEEE Applied Sensing Conference.</span></li>
-      <li data-short="Fast Code AI, with Prof. Arjun Jain"><time>2024</time><span>Joined Fast Code AI as an Associate Researcher under Prof. Arjun Jain.</span></li>
-      <li data-short="Research Engineer, speech-to-speech"><time>2025</time><span>Became a Research Engineer and started on speech-to-speech models.</span></li>
-      <li data-short="Odo, oral at WACV"><time>2025</time><span>Odo accepted as an oral at WACV 2026, top 5% of submissions.</span></li>
-      <li data-short="CausalDriveBench at NeurIPS"><time>2026</time><span>CausalDriveBench accepted at NeurIPS 2026.</span></li>
+      <li><time>2023</time><span>Graduated from IIT Bombay: B.Tech in Electrical Engineering, minors in AI and Computer Science.</span></li>
+      <li><time>2023</time><span>Joined Texas Instruments as a Software Application Engineer.</span></li>
+      <li><time>2024</time><span>Best Paper Award at the IEEE Applied Sensing Conference.</span></li>
+      <li><time>2024</time><span>Joined Fast Code AI as an Associate Researcher under Prof. Arjun Jain.</span></li>
+      <li><time>2025</time><span>Became a Research Engineer and started on speech-to-speech models.</span></li>
+      <li><time>2025</time><span>Odo accepted as an oral at WACV 2026, top 5% of submissions.</span></li>
+      <li><time>2026</time><span>CausalDriveBench accepted at NeurIPS 2026.</span></li>
     </ol>
   </section>
 
@@ -404,6 +398,6 @@
   <div id="panel"></div>
   <pre id="err"></pre>
 
-  <script type="module" src="./main.js?v=11"></script>
+  <script type="module" src="./main.js?v=12"></script>
 </body>
 </html>
