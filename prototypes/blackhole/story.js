@@ -2,7 +2,7 @@
 // the depth gauge, project hot spots and the ending, and the text that rides on
 // the scene itself: flare labels and live physics.
 import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=5';
-import { createMatter } from './matter.js?v=14';
+import { createMatter } from './matter.js?v=17';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.

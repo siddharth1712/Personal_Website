@@ -53,8 +53,15 @@ export function createMatter() {
     g.fillStyle = '#fff';
     const fonts = new Map();
     const heads = [];
+    // Measure words against the section itself (offsetTop is relative to the
+    // nearest positioned ancestor, which is not always the section), undoing
+    // any transform the section has right now.
+    const sr = el.getBoundingClientRect();
+    const kx = sr.width / s.w0 || 1, ky = sr.height / s.h0 || 1;
     for (const w of s.words) {
       if (!w.offsetParent) continue;
+      const wr = w.getBoundingClientRect();
+      const wx = (wr.left - sr.left) / kx, wy = (wr.top - sr.top) / ky, ww = wr.width / kx, wh = wr.height / ky;
       const cs = getComputedStyle(w);
       const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       let f = fonts.get(font);
@@ -65,14 +72,16 @@ export function createMatter() {
       }
       g.font = f.font;
       if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing;
-      const x = w.offsetLeft, y = w.offsetTop + f.asc;
-      g.fillText(w.textContent, x, y);
-      if (f.size >= 26) heads.push([x, w.offsetTop, x + w.offsetWidth, w.offsetTop + w.offsetHeight]);
+      // The span's box is the line box of its font, so the baseline sits at
+      // its top plus the font's ascent.
+      g.fillText(w.textContent, wx, wy + f.asc);
+      if (f.size >= 26) heads.push([wx, wy, wx + ww, wy + wh]);
     }
     const img = g.getImageData(0, 0, c.width, c.height).data;
     let cover = 0;
     for (let i = 3; i < img.length; i += 4) if (img[i] > 100) cover++;
     const step = Math.max(1, Math.sqrt(cover / (s.budget * (phone() ? 0.45 : 1))));
+    s.step = step;
     const pts = [];
     for (let y = 0; y < c.height; y += step) {
       for (let x = 0; x < c.width; x += step) {
@@ -108,7 +117,18 @@ export function createMatter() {
     section,
     frameData,
     // Layout reads, at the start of a frame while layout is clean.
-    read() { for (const s of systems) s.rect = s.n ? s.el.getBoundingClientRect() : null; },
+    // If the section's layout changed since it was sampled (a project opening,
+    // a line rewrapping), sample it again so the gas lands on the real text.
+    read() {
+      for (const s of systems) {
+        if (!s.n) { s.rect = null; continue; }
+        s.rect = s.el.getBoundingClientRect();
+        s.w1 = s.el.offsetWidth; s.h1 = s.el.offsetHeight;
+        if (ready && (Math.abs(s.w1 - s.w0) > 1 || Math.abs(s.h1 - s.h0) > 1) && !s.pending) {
+          s.pending = setTimeout(() => { s.pending = 0; build(s); }, 60);
+        }
+      }
+    },
     stream(x0, y0, x1, y1, a) { stream = { x0, y0, x1, y1, a }; },
     shock(e) { shock = e; },
     frame(view) {
@@ -129,6 +149,6 @@ export function createMatter() {
       stream = null; shock = null;
     },
     // The section's own text: invisible while it is gas, fading in as it lands.
-    textOpacity: (E, X) => smooth(0.8, 1, E) * (1 - smooth(0, 0.1, X)),
+    textOpacity: (E, X) => smooth(0.84, 0.97, E) * (1 - smooth(0, 0.06, X)),
   };
 }

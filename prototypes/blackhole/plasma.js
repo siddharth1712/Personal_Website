@@ -24,6 +24,7 @@ uniform float uTime, uDiskT, uDoppler;
 uniform vec4 uStream; uniform float uStreamA;
 uniform float uShock;
 uniform float uSmall;              // 1 on phone-sized screens: shorter, dimmer streaks
+uniform float uStep;               // sample spacing of the section's ink (CSS px)
 uniform vec2 uDEX;                 // change in arrival/departure since last frame (motion blur)
 out vec2 vQ;      // along (px from tail), across (-1..1)
 out float vLen, vW;
@@ -78,6 +79,9 @@ void main() {
     const float EMBER = 4.0;
     float Tember = uDiskT * 1.05;
     float u, du, landed, fade;
+    // Smooth across the page (a few words wide), so nearby grains move together.
+    vec2 cp = aA.xy / 140.0;
+    vec2 coh = 0.5 + 0.5 * vec2(sin(cp.x * 1.7 + cp.y * 2.3 + sin(cp.y * 1.1)), sin(cp.x * 1.3 - cp.y * 1.9 + 2.0));
     vec4 h, b;
     if (uEX.y <= 0.0) {
       // Arriving, in reading order.
@@ -85,8 +89,11 @@ void main() {
       u = clamp((uEX.x - 0.5 * order - 0.05 * r1) / 0.42, 0.0, 1.0);
       if (u <= 0.0) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
       du = clamp(uDEX.x / 0.42, -0.03, 0.03);
-      float a0 = r2 * TAU, rs = uR * (1.12 + 1.6 * r3 * r3);
-      float dA = uSpin * mod(uSpin * (at - a0), TAU);
+      // Neighbouring grains come off the same stretch of disk, so the gas
+      // arrives as ribbons, not a scatter.
+      float a0 = at - uSpin * (1.4 + 1.6 * coh.x + 0.25 * r2);
+      float rs = uR * (1.15 + 1.4 * coh.y + 0.15 * r3);
+      float dA = at - a0;
       h = inPath(u, rs, rt, a0, dA);
       b = inPath(clamp(u - du, 0.0, 1.0), rs, rt, a0, dA);
       landed = smoothstep(0.55, 1.0, u);
@@ -95,9 +102,10 @@ void main() {
     } else {
       // Leaving: nearest the hole first, as one front.
       float far = length(uCss) * 0.8;
-      u = clamp((uEX.y - 0.4 * clamp(rt / far, 0.0, 1.0) - 0.05 * r1) / 0.5, 0.0, 1.0);
-      du = clamp(uDEX.y / 0.5, -0.03, 0.03);
-      float rEnd = uR * (1.1 + 1.6 * r2 * r2), turn = 1.6 + 1.2 * r3;
+      u = clamp((uEX.y - 0.3 * clamp(rt / far, 0.0, 1.0) - 0.04 * r1) / 0.6, 0.0, 1.0);
+      du = clamp(uDEX.y / 0.6, -0.03, 0.03);
+      // Neighbouring grains share a path, so the text unwinds as ribbons.
+      float rEnd = uR * (1.12 + 1.4 * coh.y + 0.12 * r2), turn = 1.5 + 1.2 * coh.x + 0.2 * r3;
       h = outPath(u, rt, at, rEnd, turn);
       b = outPath(clamp(u - du, 0.0, 1.0), rt, at, rEnd, turn);
       landed = 1.0 - smoothstep(0.0, 0.45, u);
@@ -113,7 +121,7 @@ void main() {
     // Torn-off gas stays ember-hot while it is between the letters and the
     // disk, and takes on the disk's own temperature as it reaches it.
     float ember = max(landed, 0.6 * (1.0 - onDisk));
-    soft = landed;
+    soft = landed * landed;
     T = mix(diskTemp(rS), Tember, ember);
     I = mix(1.0, EMBER, ember) * fade * aB.y;
   } else if (uMode == 1) {
@@ -164,7 +172,11 @@ void main() {
   // Motion blur: the streak is where the grain went during this frame, and
   // its light is spread along it, so fast gas is longer and fainter.
   // Settled grains are wider so the letters glow as one smooth surface.
-  float w = (0.8 / uPx + 0.3) * (1.0 + 0.9 * soft);
+  // Settled grains swell to the ink spacing so the letters read as solid,
+  // glowing strokes, with their light spread so brightness stays the same.
+  float w0 = 0.8 / uPx + 0.3;
+  float w = mix(w0, max(w0, uStep * uRect.z * 0.62), soft);
+  I *= (w0 * w0) / (w * w);
   float cap = 60.0;
   I *= mix(1.0, 0.7, uSmall);
   if (len > cap) { tail = head - dir * cap; len = cap; }
@@ -281,7 +293,9 @@ export function createPlasma(gl) {
         cache.set(s, c);
       }
       const r = s.rect;
-      gl.uniform4f(u.uRect, r.left, r.top, r.width / s.w0, r.height / s.h0);
+      // Section transforms (drift, shake, scale) map layout px to screen px.
+      gl.uniform4f(u.uRect, r.left, r.top, r.width / (s.w1 || s.w0), r.height / (s.h1 || s.h0));
+      gl.uniform1f(u.uStep, s.step || 2);
       gl.uniform2f(u.uWH, s.w0, s.h0);
       gl.uniform2f(u.uEX, s.E, s.X);
       gl.uniform2f(u.uDEX, s.dE || 0, s.dX || 0);
