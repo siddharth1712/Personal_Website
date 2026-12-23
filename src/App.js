@@ -24,7 +24,7 @@ function App() {
       authors: "N. Chembu, ..., Siddharth Khandelwal et al.",
       venue: "Conference on Neural Information Processing Systems (NeurIPS), Evaluations & Datasets Track",
       link: "https://arxiv.org/abs/2609.32157",
-      status: "🖼️ Poster"
+      status: "Under review"
     },
     {
       title: "Odo: Depth-Guided Diffusion for Identity-Preserving Body Reshaping",
@@ -75,8 +75,8 @@ function App() {
               </div>
               <div className="about-description">
                 <p>I'm Siddharth, an AI researcher working on speech-to-speech models, causal reasoning in vision-language-action models, and conditional diffusion models for computer vision. I completed my B.Tech in <a href="https://www.ee.iitb.ac.in/web/index.php">Electrical Engineering</a> from <a href="https://www.iitb.ac.in/">IIT Bombay</a>, along with minors in AI & Data Science and Computer Science Engineering, which sparked my interest in machine learning and computer vision.</p>
-                <p>After graduating, I worked at Texas Instruments as a Software Application Engineer for a year before transitioning to AI research. I joined <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a> as an Associate Researcher under <a href="https://www.arjunjain.co.in/" target="_blank" rel="noopener noreferrer">Prof. Arjun Jain</a>, where I worked on text-to-motion synthesis, virtual try-on applications, and eventually Odo — my main publication accepted as an Oral at WACV 2026.</p>
-                <p>Since September 2025 I've been a Research Engineer at Fast Code AI. I'm a core engineer on a full-duplex speech-to-speech model for an SF Bay Area voice AI startup, working across modeling, training, and evaluation. I also helped build CausalDriveBench, a benchmark for causal reasoning in driving VLMs and VLAs, which was accepted to NeurIPS 2026. My broader research interests include vision-language models, generative AI, 3D computer vision, and exploring their real-world deployment and applicability.</p>
+                <p>After graduating, I worked at Texas Instruments as a Software Applications Engineer for a year before transitioning to AI research. I joined <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a> as an Associate AI Researcher under <a href="https://www.arjunjain.co.in/" target="_blank" rel="noopener noreferrer">Prof. Arjun Jain</a>, where I worked on text-to-motion synthesis, virtual try-on applications, and eventually Odo — my main publication accepted as an Oral at WACV 2026.</p>
+                <p>Since September 2025 I've been a Research Scientist at Fast Code AI. I'm a core engineer on a full-duplex speech-to-speech model for an SF Bay Area voice AI startup, working across modeling, training, and evaluation. I also built CausalDriveBench, the first benchmark for causal reasoning in driving VLMs and VLAs, now under review at NeurIPS 2026. My broader research interests include vision-language models, generative AI, 3D computer vision, and exploring their real-world deployment and applicability.</p>
               </div>
             </div>
             <div className="profile-image">
@@ -91,7 +91,7 @@ function App() {
             <li>
               <span className="news-date">2026</span>
               <span className="news-content">
-                <strong>CausalDriveBench</strong> accepted to <strong>NeurIPS 2026</strong> (Evaluations &amp; Datasets Track).
+                <strong>CausalDriveBench</strong> submitted to <strong>NeurIPS 2026</strong> (Evaluations &amp; Datasets Track).
               </span>
             </li>
             <li>
@@ -103,13 +103,13 @@ function App() {
             <li>
               <span className="news-date">Sep 2025</span>
               <span className="news-content">
-                Promoted to <strong>Research Engineer</strong> at <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a>; began work on speech-to-speech models.
+                Promoted to <strong>Research Scientist</strong> at <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a>; began work on speech-to-speech models.
               </span>
             </li>
             <li>
               <span className="news-date">Oct 2024</span>
               <span className="news-content">
-                Joined <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a> as an Associate Researcher under <a href="https://www.arjunjain.co.in/" target="_blank" rel="noopener noreferrer">Prof. Arjun Jain</a>.
+                Joined <a href="https://www.fastcode.ai/" target="_blank" rel="noopener noreferrer">Fast Code AI</a> as an Associate AI Researcher under <a href="https://www.arjunjain.co.in/" target="_blank" rel="noopener noreferrer">Prof. Arjun Jain</a>.
               </span>
             </li>
             <li>
@@ -121,7 +121,7 @@ function App() {
             <li>
               <span className="news-date">Aug 2023</span>
               <span className="news-content">
-                Joined Texas Instruments as a Software Application Engineer.
+                Joined Texas Instruments as a Software Applications Engineer.
               </span>
             </li>
             <li>
