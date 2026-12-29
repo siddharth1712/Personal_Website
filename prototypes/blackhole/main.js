@@ -1,4 +1,4 @@
-import { radiusAt as storyRadius, createStory } from './story.js?v=23';
+import { radiusAt as storyRadius, createStory } from './story.js?v=25';
 import { createPlasma } from './plasma.js?v=10';
 import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=3';
 

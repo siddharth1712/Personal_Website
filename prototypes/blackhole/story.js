@@ -2,7 +2,7 @@
 // the depth gauge, project hot spots and the ending, and the text that rides on
 // the scene itself: flare labels and live physics.
 import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=5';
-import { createMatter } from './matter.js?v=18';
+import { createMatter } from './matter.js?v=20';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.
@@ -281,6 +281,7 @@ export function createStory({ scrollTo, rsOverC }) {
       if (o > 0.01 || (w && s.IN > 0 && s.OUT < 1)) {
         const mid = (Math.max(s.s0, 0) + Math.min(s.s1, 1)) / 2;
         const drift = Math.round((mid - p) * 120);
+        if (s.sys) { s.sys.tx = shx; s.sys.ty = shy + drift; }
         put(s.el, 'transform', `translate(${shx}px, ${shy + drift}px)` + (s === contactEl && sy > 1.0005 ? ` scale(${(1 / Math.sqrt(sy)).toFixed(3)}, ${sy.toFixed(3)})` : ''));
       }
     }

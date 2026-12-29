@@ -71,7 +71,8 @@ export function createMatter() {
         fonts.set(font, f);
       }
       g.font = f.font;
-      if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing;
+      // Canvas ignores 'normal' and would keep the previous word's spacing.
+      if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
       // The span's box is the line box of its font, so the baseline sits at
       // its top plus the font's ascent.
       g.fillText(cs.textTransform === 'uppercase' ? w.textContent.toUpperCase() : w.textContent, wx, wy + f.asc);
@@ -86,7 +87,7 @@ export function createMatter() {
     for (let y = 0; y < c.height; y += step) {
       for (let x = 0; x < c.width; x += step) {
         const jx = x + (Math.random() - 0.5) * step * 0.9, jy = y + (Math.random() - 0.5) * step * 0.9;
-        const ix = Math.min(c.width - 1, Math.max(0, Math.round(jx))), iy = Math.min(c.height - 1, Math.max(0, Math.round(jy)));
+        const ix = Math.min(c.width - 1, Math.max(0, Math.floor(jx))), iy = Math.min(c.height - 1, Math.max(0, Math.floor(jy)));
         if (img[(iy * c.width + ix) * 4 + 3] <= 100) continue;
         const head = heads.some(([x0, y0, x1, y1]) => jx >= x0 && jx <= x1 && jy >= y0 && jy <= y1);
         pts.push(jx, jy, Math.random(), Math.random(), Math.random(), head ? 1 : 0.62);
@@ -97,7 +98,7 @@ export function createMatter() {
   }
 
   function section(el, budget) {
-    const s = { el, budget, words: wrapWords(el, '[data-live], .mail', '.tx'), n: 0, data: null, w0: 0, h0: 0, version: 0, E: 1, X: 0, rect: null };
+    const s = { el, budget, words: wrapWords(el, '[data-live], .mail', '.tx'), n: 0, data: null, w0: 0, h0: 0, version: 0, E: 1, X: 0, rect: null, tx: 0, ty: 0, rx: 0, ry: 0 };
     systems.push(s);
     return s;
   }
@@ -122,7 +123,9 @@ export function createMatter() {
     read() {
       for (const s of systems) {
         if (!s.n) { s.rect = null; continue; }
-        s.rect = s.el.getBoundingClientRect();
+        const r = s.el.getBoundingClientRect();
+        s.rect = { left: r.left, top: r.top, width: r.width, height: r.height };
+        s.rx = s.tx; s.ry = s.ty; // the shift this rect was measured with
         s.w1 = s.el.offsetWidth; s.h1 = s.el.offsetHeight;
         if (ready && (Math.abs(s.w1 - s.w0) > 1 || Math.abs(s.h1 - s.h0) > 1) && !s.pending) {
           s.pending = setTimeout(() => { s.pending = 0; build(s); }, 60);
@@ -141,6 +144,10 @@ export function createMatter() {
       if (ready && !still) {
         for (const s of systems) {
           if (!s.n || !s.rect || s.E <= 0 || s.X >= 1 || (s.E >= 1 && s.X <= 0)) continue;
+          // The section may have moved since read(): draw the gas where the text
+          // is in this frame, not where it was in the last one.
+          s.rect.left += s.tx - s.rx; s.rect.top += s.ty - s.ry;
+          s.rx = s.tx; s.ry = s.ty;
           frameData.list.push(s);
         }
       }
