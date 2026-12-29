@@ -33,8 +33,8 @@
   .sec { position: fixed; z-index: 2; opacity: 0; visibility: hidden; pointer-events: none; }
   .sec.live { pointer-events: auto; }
   .sec { text-shadow: 0 0 1px rgba(0,0,0,.6), 0 0 18px rgba(0,0,0,.55); }
-  /* Centred in the space above the distance readout, so long sections clear it. */
-  .side { left: clamp(20px, 7vw, 120px); top: calc(50% - 64px); translate: 0 -50%; width: min(34rem, calc(100vw - 40px)); }
+  /* Centred in the space above the readout line at the bottom. */
+  .side { left: clamp(20px, 7vw, 120px); top: calc(50% - 14px); translate: 0 -50%; width: min(34rem, calc(100vw - 40px)); }
   .side::before { content: ""; position: absolute; inset: -18vh -14vw -18vh -30vw; z-index: -1; pointer-events: none;
     background: radial-gradient(closest-side, rgba(0,0,0,.45), rgba(0,0,0,.25) 60%, transparent); }
 
@@ -74,7 +74,7 @@
   /* Project names pinned to their flares. */
   #flares { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
   .flare { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; color: var(--star); background: none; padding: 0; text-shadow: 0 0 2px #000, 0 0 14px rgba(0,0,0,.8); will-change: transform; }
-  .flare .ret { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(237,232,224,.55); transition: border-color .2s, scale .25s; }
+  .flare .ret { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(237,232,224,.55); transition: border-color .2s, scale .25s, opacity .3s; }
   .flare .lead { position: absolute; left: 11px; top: -11px; width: 34px; height: 1px; background: rgba(237,232,224,.45); rotate: -45deg; transform-origin: 0 0; }
   .flare .lbl { position: absolute; left: 36px; top: -48px; white-space: nowrap; display: block; }
   .flare b { display: block; font: 500 22px/1.1 var(--display); }
@@ -84,6 +84,7 @@
   .flare.soon b { color: var(--faint); }
   .flare .lbl, .flare .lead { transition: opacity .3s; }
   .flare.mute .lbl, .flare.mute .lead { opacity: 0; }
+  .flare.behind .ret { opacity: 0; }
   .flare:hover b, .flare.lit b { color: var(--accent); }
   .flare:hover .ret, .flare.lit .ret { border-color: var(--accent); scale: 1.25; }
 
@@ -124,8 +125,7 @@
   .papers .venue { color: var(--dim); font-size: 15px; margin: 0 0 4px; }
   .papers .links { font-size: 15px; display: flex; gap: 16px; flex-wrap: wrap; }
   .papers .note { color: var(--star); }
-  /* On laptop-height windows the venue and its links share a line, so the
-     list clears the distance readout. */
+  /* On laptop-height windows the venue and its links share a line. */
   @media (min-width: 761px) and (max-height: 980px) {
     .papers li { margin-bottom: 14px; }
     .papers .venue { display: inline; margin-right: 14px; }
@@ -181,6 +181,38 @@
   #panel label { display: grid; grid-template-columns: 90px 1fr 48px; gap: 8px; align-items: center; margin: 4px 0; }
   #panel span { text-align: right; opacity: 0.7; }
   #err { position: fixed; inset: 20px; display: none; white-space: pre-wrap; font: 12px ui-monospace, monospace; color: #ff8a8a; background: rgba(0,0,0,.85); padding: 16px; z-index: 10; overflow: auto; }
+
+  /* Wider than a phone: the readout is one line along the bottom, so no
+     section can run into it, and the text stays left of the depth gauge. */
+  @media (min-width: 761px) {
+    #hud { right: clamp(20px, 2.4vw, 36px); bottom: 16px; display: flex; gap: clamp(16px, 2.4vw, 36px); white-space: nowrap; line-height: 1.5; }
+    #hud div { display: flex; gap: 8px; }
+    #hud div:nth-child(2) { margin-left: calc(8px - clamp(16px, 2.4vw, 36px)); }
+    #cue { bottom: max(5.5vh, 56px); }
+    #reset-view { bottom: 50px; }
+    .side { width: min(34rem, calc(93vw - 230px)); }
+    #projects { width: min(27rem, calc(93vw - 230px)); }
+  }
+  @media (min-width: 761px) and (max-width: 1000px) { #hud div:nth-child(2), #hud div:nth-child(4) { display: none; } }
+  /* Shorter windows: tighter type, so every section fits above the line. */
+  @media (min-width: 761px) and (max-height: 820px) {
+    body { font-size: 15.5px; line-height: 1.5; }
+    h2 { font-size: 36px; margin-bottom: .35em; }
+    p { margin-bottom: .75em; }
+    .lede { font-size: 15.5px; margin-bottom: 1.1em; }
+    .tx { margin-bottom: .8em; }
+    #projects { top: 7vh; }
+    .orbits li { padding: 10px 0 11px; }
+    .orbits .name { font-size: 23px; }
+    .orbits p { font-size: 15px; }
+    .years { row-gap: 7px; }
+    .years time { font-size: 17px; }
+    .years span { font-size: 15px; line-height: 1.45; }
+    .papers li { margin-bottom: 10px; }
+    .papers h3 { font-size: 18px; margin-bottom: 2px; }
+    .papers .venue, .papers .links { font-size: 14px; }
+  }
+  @media (min-width: 761px) and (max-height: 610px) { .lede { display: none; } }
 
   /* Phones: the hole takes the top of the screen, the text the bottom. */
   @media (max-width: 760px) {
@@ -238,6 +270,17 @@
       opacity: calc(var(--chrome, 1) * var(--past-hero, 0)); }
     #hud div { grid-template-columns: 5.4rem auto; }
     #hud div:nth-child(2), #hud div:nth-child(4) { display: none; }
+  }
+  /* The smallest phones. */
+  @media (max-width: 760px) and (max-height: 620px) {
+    body { font-size: 13px; line-height: 1.4; }
+    .side { bottom: 24px; width: calc(100vw - 58px); }
+    h2 { font-size: 25px; margin-bottom: .3em; }
+    p { margin-bottom: .5em; }
+    .tx { display: none; }
+    .years { row-gap: 4px; }
+    .years span { font-size: 12.5px; line-height: 1.35; }
+    .years time { font-size: 14px; }
   }
   /* Short screens (phones turned sideways): same compact content, long lists in two columns. */
   @media (max-height: 560px) and (min-width: 761px) {
@@ -391,6 +434,6 @@
   <div id="panel"></div>
   <pre id="err"></pre>
 
-  <script type="module" src="./main.js?v=21"></script>
+  <script type="module" src="./main.js?v=22"></script>
 </body>
 </html>

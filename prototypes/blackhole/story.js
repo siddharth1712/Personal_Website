@@ -357,7 +357,12 @@ export function createStory({ scrollTo, rsOverC }) {
         keepOut.push([pr.left - 16, pr.top - 16, pr.right + 16, pr.bottom + 16], ...fixedRects);
       }
       const hits = (x0, y0, x1, y1) => x0 < 4 || x1 > W - 4 || y0 < 4 || keepOut.some(([a, b, c2, d]) => x0 < c2 && x1 > a && y0 < d && y1 > b);
-      for (let i = 0; i < flares.length; i++) {
+      const inside = (x, y, m) => keepOut.some(([a, b, c2, d]) => x > a - m && x < c2 + m && y > b - m && y < d + m);
+      // The lit project places its label first; the others keep clear of it.
+      const order = flares.map((_, i) => i).sort((a, b) => flares[b].el.classList.contains('lit') - flares[a].el.classList.contains('lit'));
+      const placed = [];
+      const taken = (x0, y0, x1, y1) => placed.some(([a, b, c2, d]) => x0 < c2 && x1 > a && y0 < d && y1 > b);
+      for (const i of order) {
         const fl = flares[i];
         let vis = 0;
         if (stage > 0.01) {
@@ -372,17 +377,24 @@ export function createStory({ scrollTo, rsOverC }) {
             fl.x += (sp.x - fl.x) * k; fl.y += (sp.y - fl.y) * k;
             vis = stage;
             const off = W <= 760 ? 32 : 36, top = W <= 760 ? 42 : 48;
-            const R = !hits(fl.x + off, fl.y - top, fl.x + off + fl.w, fl.y - 6);
-            const L = !hits(fl.x - off - fl.w, fl.y - top, fl.x - off, fl.y - 6);
+            const boxR = [fl.x + off, fl.y - top, fl.x + off + fl.w, fl.y - 2];
+            const boxL = [fl.x - off - fl.w, fl.y - top, fl.x - off, fl.y - 2];
+            // A flare passing behind the text or the depth gauge shows no ring.
+            const behind = inside(fl.x, fl.y, 8);
+            const R = !behind && !hits(...boxR) && !taken(...boxR);
+            const L = !behind && !hits(...boxL) && !taken(...boxL);
             const preferLeft = hole ? fl.x < hole.x : false;
             const left = preferLeft ? (L || !R) : (!R && L);
             fl.el.classList.toggle('left', left);
             fl.el.classList.toggle('mute', !L && !R);
+            fl.el.classList.toggle('behind', behind);
+            if (L || R) { const b = left ? boxL : boxR; placed.push([b[0] - 8, b[1] - 6, b[2] + 8, b[3] + 6]); }
+            if (!behind) placed.push([fl.x - 18, fl.y - 18, fl.x + 18, fl.y + 18]);
           } else fl.seen = false;
         } else fl.seen = false;
         put(fl.el, 'opacity', vis.toFixed(3));
         put(fl.el, 'visibility', vis > 0.01 ? 'visible' : 'hidden');
-        put(fl.el, 'pointerEvents', vis > 0.6 ? 'auto' : 'none');
+        put(fl.el, 'pointerEvents', vis > 0.6 && !fl.el.classList.contains('behind') ? 'auto' : 'none');
         if (vis > 0.01) put(fl.el, 'transform', `translate(${fl.x.toFixed(1)}px, ${fl.y.toFixed(1)}px)`);
         fl.el.classList.toggle('lit', hover[i] > 0.5);
         // The lit project in the list feeds its flare with a stream of light.
