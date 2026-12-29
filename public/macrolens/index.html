@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Macrolens: rough calories and macros from a photo</title>
+<meta name="description" content="Photograph a meal and Macrolens estimates its calories, protein, carbs and fat. You check the guess and it keeps the day's total.">
+<link rel="canonical" href="https://siddharthk.co.in/macrolens">
+<meta property="og:title" content="Macrolens">
+<meta property="og:description" content="Photograph your plate. See roughly what's in it.">
+<meta property="og:url" content="https://siddharthk.co.in/macrolens">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://siddharthk.co.in/macrolens/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Macrolens logo beside the words: Photograph your plate. See roughly what's in it.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0c0e" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/macrolens/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/macrolens/apple-icon.png">
+<link rel="preload" href="/macrolens/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/macrolens/landing.css">
+<script>document.documentElement.classList.remove("no-js")</script>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="/macrolens"><img src="/macrolens/icon.svg" alt="" width="36" height="36">Macrolens</a>
+  <a class="open" href="https://mealtracker-omega.vercel.app">Open the app</a>
+</header>
+
+<main>
+<section class="wrap hero">
+  <div class="pitch">
+    <h1>Photograph your plate. See roughly what&rsquo;s in it.</h1>
+    <p class="lede">Macrolens estimates the calories, protein, carbs and fat in a meal from one photo. You correct what it got wrong, and it keeps the day&rsquo;s total.</p>
+    <p><a class="button" href="https://mealtracker-omega.vercel.app">Open the app</a></p>
+    <p class="note">I built this for myself, so you can look around but estimates need a password.</p>
+  </div>
+
+  <div class="try" id="try">
+    <div class="lens">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="plate" cx="100" cy="100" r="82"/>
+        <g id="ring" fill="none" stroke-width="13" stroke-linecap="round">
+          <circle class="arc p" cx="100" cy="100" r="91" pathLength="360" stroke-dasharray="54 306" transform="rotate(-125 100 100)"/>
+          <circle class="arc c" cx="100" cy="100" r="91" pathLength="360" stroke-dasharray="171 189" transform="rotate(-59 100 100)"/>
+          <circle class="arc f" cx="100" cy="100" r="91" pathLength="360" stroke-dasharray="99 261" transform="rotate(124 100 100)"/>
+        </g>
+      </svg>
+      <p class="kcal"><span class="figure" id="kcal">780</span><span>kcal</span></p>
+    </div>
+    <dl class="macros">
+      <div><dt class="p">Protein</dt><dd id="p">33 g</dd></div>
+      <div><dt class="c">Carbs</dt><dd id="c">103 g</dd></div>
+      <div><dt class="f">Fat</dt><dd id="f">27 g</dd></div>
+    </dl>
+    <div class="js-only">
+      <div class="meals" role="group" aria-label="Sample meal">
+        <button type="button" data-meal="eggs" aria-pressed="false">Eggs</button>
+        <button type="button" data-meal="rice" aria-pressed="true">Rice and dal</button>
+        <button type="button" data-meal="pasta" aria-pressed="false">Pasta</button>
+      </div>
+      <ul class="items" id="items"></ul>
+    </div>
+    <p class="note">Sample meals with figures typed in beforehand. No AI runs on this page.</p>
+    <p class="hidden" role="status" id="said"></p>
+  </div>
+</section>
+
+<div class="sheet">
+  <section class="wrap" aria-labelledby="how">
+    <h2 id="how">A guess you can check</h2>
+    <div class="screens">
+      <figure>
+        <picture><source srcset="/macrolens/meal-dark.webp" media="(prefers-color-scheme: dark)"><img src="/macrolens/meal-light.webp" width="780" height="1600" loading="lazy" alt="A lunch in Macrolens: 810 kcal, likely between 690 and 970, with rice and dal listed separately."></picture>
+        <figcaption><h3>Fix the meal</h3><p>Claude, an AI model, names each ingredient and guesses the portion. Tap to change an amount, or type &ldquo;less oil, and two eggs&rdquo;.</p></figcaption>
+      </figure>
+      <figure>
+        <picture><source srcset="/macrolens/day-dark.webp" media="(prefers-color-scheme: dark)"><img src="/macrolens/day-light.webp" width="780" height="1600" loading="lazy" alt="A day in Macrolens: 1,450 of 2,250 kcal, with protein, carbs and fat for the day and for each meal."></picture>
+        <figcaption><h3>Follow the day</h3><p>Every meal shows its calories and macros, next to what is left of your target.</p></figcaption>
+      </figure>
+      <figure>
+        <picture><source srcset="/macrolens/profile-dark.webp" media="(prefers-color-scheme: dark)"><img src="/macrolens/profile-light.webp" width="780" height="1600" loading="lazy" alt="The profile screen in Macrolens, with sex, age, weight and height, and a target of 2,250 kcal a day."></picture>
+        <figcaption><h3>Set a target</h3><p>Lose fat, build muscle or both. Your target comes from your height, weight, age and activity.</p></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap split" aria-labelledby="more">
+    <h2 id="more">For the meals you eat every week</h2>
+    <ul class="plain">
+      <li><strong>Add a note to the photo.</strong> &ldquo;Cooked in ghee&rdquo; is something a picture can&rsquo;t show.</li>
+      <li><strong>No photo? Type it.</strong> A sentence gets an estimate too.</li>
+      <li><strong>Repeat a meal.</strong> Log the same breakfast again without a new estimate.</li>
+      <li><strong>Send the day to Apple Health.</strong> On iPhone, through a shortcut you set up once.</li>
+      <li><strong>Keep a backup.</strong> Save your meals to a file and restore them on another phone.</li>
+    </ul>
+  </section>
+
+  <section class="wrap split" aria-labelledby="data">
+    <h2 id="data">Where your food diary lives</h2>
+    <ul class="plain">
+      <li><strong>In your browser.</strong> Meals and your profile are saved on your own phone. There is no account, and no ads or trackers.</li>
+      <li><strong>Photos go to Claude.</strong> It needs the photo and your note to make the estimate. The photo&rsquo;s location is removed first.</li>
+      <li><strong>Rough on purpose.</strong> A photo can&rsquo;t weigh food, so you see a likely range. Don&rsquo;t use it for medical decisions.</li>
+    </ul>
+  </section>
+
+  <footer class="wrap">
+    <a class="button" href="https://mealtracker-omega.vercel.app">Open the app</a>
+    <p>Made by <a href="https://siddharthk.co.in">Siddharth</a></p>
+  </footer>
+</div>
+</main>
+<script src="/macrolens/landing.js" defer></script>
+</body>
+</html>

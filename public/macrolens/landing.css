@@ -1,0 +1,96 @@
+/* The app's own colours: white, grey and black, with colour only for protein, carbs and fat. */
+@font-face {
+  font-family: "Anek Latin";
+  src: url("/macrolens/anek-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --hero: #f3f4f6; --sheet: #fff; --wash: #f3f4f6; --button: #fff;
+  --ink: #0c0d10; --soft: #565a63; --action: #0c0d10; --action-ink: #fff;
+  --protein: #3b5bfd; --carbs: #0f9d76; --fat: #f0562f; --line: #dfe2e7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hero: #0b0c0e; --sheet: #17181b; --wash: #26282d; --button: #23252a;
+    --ink: #f5f6f8; --soft: #b4b8c1; --action: #fff; --action-ink: #0c0d10;
+    --protein: #5f7bff; --carbs: #12a37f; --fat: #e8603a; --line: #33363d;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--hero); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); font: 1.125rem/1.5 "Anek Latin", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+a { color: inherit; text-underline-offset: 4px; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+h1, h2, h3 { font-stretch: 108%; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4.25rem); line-height: 1.02; letter-spacing: -.03em; }
+h2 { font-size: clamp(1.85rem, 1.4rem + 1.8vw, 2.75rem); line-height: 1.1; }
+h3 { font-size: 1.375rem; line-height: 1.25; }
+.wrap { width: min(100% - 2.5rem, 70rem); margin-inline: auto; }
+.note { color: var(--soft); font-size: 1rem; line-height: 1.4; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.no-js .js-only { display: none; }
+
+.top { display: flex; align-items: center; justify-content: space-between; padding-block: max(1rem, env(safe-area-inset-top)) .5rem; }
+.brand { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; font-size: 1.25rem; font-weight: 700; font-stretch: 108%; text-decoration: none; }
+.brand img { border-radius: 50%; }
+.open { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 3.5rem; padding: .25rem 2rem; border-radius: 99px; background: var(--action); color: var(--action-ink); font-weight: 600; text-decoration: none; }
+
+.hero { display: grid; gap: 3rem; padding-block: 2rem 4rem; }
+.pitch { display: grid; gap: 1.5rem; align-content: center; justify-items: start; }
+.lede { max-width: 34rem; font-size: 1.25rem; line-height: 1.45; color: var(--soft); }
+.pitch .note { max-width: 26rem; }
+
+.try { width: min(100%, 27rem); margin-inline: auto; }
+.lens { position: relative; width: min(78vw, 21rem); margin-inline: auto; }
+.lens svg { display: block; width: 100%; }
+.plate { fill: var(--sheet); }
+.p { --hue: var(--protein); } .c { --hue: var(--carbs); } .f { --hue: var(--fat); }
+.arc { stroke: var(--hue); }
+.kcal { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; font-weight: 600; line-height: 1.1; }
+.figure { font-size: clamp(4rem, 21vw, 5.75rem); line-height: .95; font-weight: 750; font-stretch: 114%; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.macros { display: flex; justify-content: center; gap: 2rem; margin-top: 1.5rem; }
+.macros dt { display: flex; align-items: center; gap: .45rem; color: var(--soft); font-size: 1rem; }
+.macros dt::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--hue); }
+.macros dd { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.meals { display: flex; gap: .25rem; margin-top: 1.5rem; padding: .25rem; border-radius: 99px; background: var(--button); }
+.meals button { flex: 1 1 auto; min-height: 44px; padding: 0 .75rem; border: 0; border-radius: 99px; background: none; color: inherit; font: inherit; font-weight: 600; font-size: 1.0625rem; cursor: pointer; }
+.meals button[aria-pressed="true"] { background: var(--action); color: var(--action-ink); }
+.items { margin-top: .75rem; min-height: 14.5rem; }
+.items li { display: flex; align-items: center; gap: .25rem; min-height: 3.625rem; border-bottom: 1px solid var(--line); }
+.items li:last-child { border: 0; }
+.items .name { flex: 1; min-width: 0; line-height: 1.2; font-weight: 600; }
+.items .name span { display: block; margin-top: .1rem; color: var(--soft); font-size: 1rem; font-weight: 400; }
+.items button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--button); color: inherit; font: 600 1.5rem/1 "Anek Latin", sans-serif; cursor: pointer; }
+.items button[aria-disabled="true"] { opacity: .4; cursor: default; }
+.items .kc { width: 3.25rem; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.try > .note { margin-top: .75rem; text-align: center; text-wrap: balance; }
+
+.sheet { background: var(--sheet); border-radius: 2.5rem 2.5rem 0 0; padding-block: 4rem max(3rem, env(safe-area-inset-bottom)); }
+.sheet section + section { margin-top: 6rem; }
+.screens { display: grid; gap: 3.5rem; margin-top: 2.5rem; }
+.screens picture { display: block; aspect-ratio: 390 / 560; overflow: hidden; border: 1px solid var(--line); border-bottom: 0; border-radius: 1.75rem 1.75rem 0 0; mask-image: linear-gradient(#000 78%, transparent); }
+.screens img { width: 100%; }
+.screens figcaption { margin-top: .5rem; }
+.screens figcaption p { margin-top: .35rem; color: var(--soft); max-width: 24rem; }
+.split { display: grid; gap: 1.75rem; }
+.plain { display: grid; gap: 1.25rem; max-width: 38rem; color: var(--soft); }
+.plain strong { color: var(--ink); font-weight: 650; }
+footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; margin-top: 6rem; }
+footer p a { display: inline-block; padding-block: .6rem; font-weight: 600; }
+
+@media (min-width: 44rem) {
+  .screens { grid-template-columns: repeat(3, 1fr); gap: 2rem; }
+}
+@media (min-width: 60rem) {
+  .hero { grid-template-columns: 1.1fr 1fr; gap: 4rem; padding-block: 2rem 5rem; }
+  .sheet { border-radius: 4rem 4rem 0 0; padding-block: 6.5rem 4rem; }
+  .sheet section + section { margin-top: 8rem; }
+  .split { grid-template-columns: 1fr 1.4fr; gap: 4rem; }
+}
