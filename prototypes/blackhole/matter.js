@@ -74,7 +74,7 @@ export function createMatter() {
       if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing;
       // The span's box is the line box of its font, so the baseline sits at
       // its top plus the font's ascent.
-      g.fillText(w.textContent, wx, wy + f.asc);
+      g.fillText(cs.textTransform === 'uppercase' ? w.textContent.toUpperCase() : w.textContent, wx, wy + f.asc);
       if (f.size >= 26) heads.push([wx, wy, wx + ww, wy + wh]);
     }
     const img = g.getImageData(0, 0, c.width, c.height).data;
