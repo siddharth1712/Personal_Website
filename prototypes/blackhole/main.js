@@ -45,7 +45,14 @@ const gl = canvas.getContext('webgl2', {
   antialias: false, alpha: false, depth: false, stencil: false,
   powerPreference: 'high-performance', preserveDrawingBuffer: false,
 });
-function fail(msg) { errEl.textContent = msg; errEl.style.display = 'block'; throw new Error(msg); }
+// Local previews run on a port. There, show errors and the dev panel; on the
+// live site, a browser that cannot run this gets the plain page instead.
+const LOCAL = location.port !== '';
+function fail(msg) {
+  if (LOCAL) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  else location.replace('/classic');
+  throw new Error(msg);
+}
 if (!gl) fail('WebGL2 is not available in this browser.');
 if (!gl.getExtension('EXT_color_buffer_float')) fail('EXT_color_buffer_float is not available.');
 
@@ -497,7 +504,7 @@ function fmtKm(k) {
 
 // ?stats: show the renderer's numbers on screen and report them to the local
 // preview server (they appear in its request log), for tuning on real phones.
-const statsEl = new URLSearchParams(location.search).has('stats') ? document.createElement('div') : null;
+const statsEl = LOCAL && new URLSearchParams(location.search).has('stats') ? document.createElement('div') : null;
 if (statsEl) {
   Object.assign(statsEl.style, { position: 'fixed', zIndex: 9, right: '8px', bottom: '8px', font: '11px/1.3 ui-monospace, monospace',
     color: '#fff', background: 'rgba(0,0,0,.6)', padding: '4px 6px', pointerEvents: 'none' });
@@ -933,7 +940,7 @@ for (const [k, min, max, step] of specs) {
   panel.append(row);
 }
 addEventListener('keydown', (e) => {
-  if (e.key === 'd' || e.key === 'D') { panel.classList.toggle('open'); document.body.classList.toggle('dev'); }
+  if (LOCAL && (e.key === 'd' || e.key === 'D')) { panel.classList.toggle('open'); document.body.classList.toggle('dev'); }
   if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('nohud');
 });
 
