@@ -3,6 +3,7 @@
 // the scene itself: flare labels and live physics.
 import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=5';
 import { createMatter } from './matter.js?v=20';
+import { STATIONS } from './tesseract.js?v=4';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.
@@ -41,6 +42,37 @@ export function radiusAt(s) {
             (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * ms[i + 1];
   return Math.exp(y);
 }
+// The page's scroll (q) covers the fall (p) and, held at one depth just inside
+// the horizon, the flight through the tesseract (t). Lengths are relative.
+const HOLD = 0.848;
+const ROUTE = [ // length, p from, p to
+  [0.47, 0, 0.47], [0.09, 0.47, 0.645], [0.203, 0.645, HOLD],
+  [0.46, HOLD, HOLD], // the tesseract
+  [0.075, HOLD, 1],   // down to the singularity
+  [0.30, 1, 1],       // and out of the other side: the white hole (w)
+];
+const ROUTE_L = ROUTE.reduce((a, x) => a + x[0], 0);
+export function mapScroll(q) {
+  let l = Math.min(1, Math.max(0, q)) * ROUTE_L, t = 0;
+  for (const [len, a, b] of ROUTE) {
+    if (l <= len) return a === 1 ? { p: 1, t: 1, w: l / len } : a === b ? { p: a, t: l / len, w: 0 } : { p: a + ((b - a) * l) / len, t, w: 0 };
+    l -= len;
+    if (a === b) t = 1;
+  }
+  return { p: 1, t: 1, w: 1 };
+}
+// The other way: scroll for a depth p, for t in the tesseract, or for w after it.
+function scrollAt(p, t = p > HOLD ? 1 : 0, w = 0) {
+  let l = 0;
+  for (const [len, a, b] of ROUTE) {
+    if (a === 1) return (l + len * w) / ROUTE_L;
+    if (a === b) { if (t < 1) return (l + len * t) / ROUTE_L; }
+    else if (p <= b && !w) return (l + (len * (p - a)) / (b - a)) / ROUTE_L;
+    l += len;
+  }
+  return 1;
+}
+export const whiteRadius = (w) => 1.6 * Math.pow(26 / 1.6, Math.pow(Math.min(1, w / 0.8), 0.75));
 function progressAtRadius(r) {
   let lo = 0, hi = 1;
   for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (radiusAt(mid) > r) lo = mid; else hi = mid; }
@@ -53,11 +85,11 @@ const SECTIONS = [
   { id: 'hero', s0: -1, s1: 0.025, nav: null },
   { id: 'about', s0: 0.10, s1: 0.20, nav: 'About' },
   { id: 'projects', s0: 0.31, s1: 0.43, nav: 'Projects' },
-  { id: 'timeline', s0: 0.54, s1: 0.63, nav: 'Timeline' },
   { id: 'papers', s0: 0.67, s1: 0.75, nav: 'Papers' },
   { id: 'horizon', s0: 0.795, s1: 0.835, nav: null },
-  { id: 'contact', s0: 0.87, s1: 0.945, nav: 'Contact' },
-  { id: 'end', s0: 0.988, s1: 2, nav: null },
+  // Inside: one stop per moment, placed by u (stops through the tesseract).
+  ...Array.from({ length: STATIONS }, (_, u) => ({ id: 'm' + u, u, s0: HOLD, s1: HOLD, nav: u ? null : 'Timeline' })),
+  { id: 'contact', w: true, s0: 1, s1: 1, nav: 'Contact' },
 ];
 // Arrival and departure of each section, in scroll progress: words condense
 // out of the disk over [in0, in1] and are pulled into the hole over [out0, out1].
@@ -66,11 +98,14 @@ const WIN = {
   hero: [null, null, 0.008, 0.055],
   about: [0.052, 0.10, 0.20, 0.24],
   projects: [0.262, 0.31, 0.43, 0.47],
-  timeline: [0.50, 0.54, 0.63, 0.655],
   papers: [0.645, 0.67, 0.75, 0.778],
-  horizon: [0.792, 0.805, 0.835, 0.858],
-  contact: [0.838, 0.87, 0.952, 0.985],
+  horizon: [0.792, 0.805, 0.828, 0.846],
+  contact: [0.30, 0.58, 2, 3], // in w
 };
+// The same for the rooms, in stops: the words condense out of the room's
+// object as you arrive, and are drawn back into it as you leave.
+const ROOM = [-0.13, 0.13, 0.5, 0.7];
+for (let u = 0; u < STATIONS; u++) WIN['m' + u] = u ? ROOM : [0.1, 0.36, 0.5, 0.7];
 const MARKS = [
   { r: 3, label: 'Last stable orbit' },
   { r: 1.5, label: 'Photon sphere' },
@@ -89,7 +124,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const mix = (a, b, t) => a + (b - a) * t;
 
 export function createStory({ scrollTo, rsOverC }) {
-  const SIDE = new Set(['about', 'projects', 'timeline', 'papers', 'contact']);
+  const SIDE = new Set(['about', 'projects', 'papers', 'contact']);
   const els = SECTIONS.map((s) => ({ ...s, el: document.getElementById(s.id) }));
   const root = document.documentElement;
   const canvasEl = document.getElementById('gl');
@@ -102,7 +137,7 @@ export function createStory({ scrollTo, rsOverC }) {
   for (const m of MARKS) {
     const t = document.createElement('div');
     t.className = 'mark';
-    t.style.top = (progressAtRadius(m.r) * 100) + '%';
+    t.style.top = (scrollAt(progressAtRadius(m.r)) * 100) + '%';
     t.innerHTML = `<span>${m.label}<i>${m.r} Rₛ</i></span>`;
     track.append(t);
   }
@@ -110,10 +145,10 @@ export function createStory({ scrollTo, rsOverC }) {
     if (!s.nav) continue;
     const b = document.createElement('button');
     b.className = 'stop';
-    const at = (s.s0 + s.s1) / 2;
+    const at = s.w ? scrollAt(1, 1, 0.75) : s.u === undefined ? scrollAt((s.s0 + s.s1) / 2) : scrollAt(HOLD, 0.5);
     b.style.top = (at * 100) + '%';
     b.textContent = s.nav;
-    b.addEventListener('click', () => scrollTo(s.s0 + 0.01));
+    b.addEventListener('click', () => scrollTo(s.w ? scrollAt(1, 1, 0.8) : s.u === undefined ? scrollAt(s.s0 + 0.01) : scrollAt(HOLD, 0.42 / STATIONS)));
     track.append(b);
     navItems.push({ b, s });
   }
@@ -135,7 +170,6 @@ export function createStory({ scrollTo, rsOverC }) {
     row.addEventListener('click', (e) => { if (!e.target.closest('a')) pick(i); });
   });
 
-  document.getElementById('again').addEventListener('click', () => scrollTo(0, true));
 
   // --- Text on the scene ---------------------------------------------------
   const fmtMin = (sec) => {
@@ -167,7 +201,7 @@ export function createStory({ scrollTo, rsOverC }) {
   // like back on Earth, sent from this depth.
   const strips = [];
   for (const s of els) {
-    if (!SIDE.has(s.id)) continue;
+    if (!SIDE.has(s.id) || s.w) continue; // Earth is out of reach from the last one
     const tx = document.createElement('p');
     tx.className = 'tx';
     tx.setAttribute('aria-hidden', 'true');
@@ -177,8 +211,8 @@ export function createStory({ scrollTo, rsOverC }) {
   }
   // Words made of disk light.
   const matter = createMatter();
-  const BUDGET = { hero: 9000, about: 16000, projects: 12000, timeline: 16000, papers: 16000, horizon: 9000, contact: 10000 };
-  for (const s of els) if (WIN[s.id]) s.sys = matter.section(s.el, BUDGET[s.id]);
+  const BUDGET = { hero: 9000, about: 16000, projects: 12000, papers: 16000, horizon: 9000, contact: 10000 };
+  for (const s of els) if (WIN[s.id]) s.sys = matter.section(s.el, BUDGET[s.id] || 8000);
   let introStart = null;
   (document.fonts?.ready || Promise.resolve()).then(() => { introStart = performance.now() + 250; });
   const P_HORIZON = progressAtRadius(1);
@@ -209,7 +243,6 @@ export function createStory({ scrollTo, rsOverC }) {
   const layers = ['gl', 'flares'].map((id) => document.getElementById(id));
   const projEl = document.getElementById('projects'), hudEl = document.getElementById('hud');
   const nameEls = rows.map((row) => row.querySelector('.name'));
-  const contactEl = els.find((e) => e.id === 'contact');
   let fixedRects = null; // the gauge and HUD: only move on resize
   addEventListener('resize', () => { fixedRects = null; });
   // All layout reads happen first in a frame, while layout is still clean from
@@ -242,7 +275,10 @@ export function createStory({ scrollTo, rsOverC }) {
     scrim: new Float32Array(4),
   };
 
-  state.update = (p, r, dt, cam) => {
+  // interior: { q, t, screen } from the renderer; screen is where the room's
+  // object is, while the tesseract is showing.
+  state.update = (p, r, dt, cam, interior) => {
+    const U = interior.t * STATIONS, within = interior.t > 0 && interior.t < 1, W0 = interior.w, hush = interior.hush;
     const L = readLayout();
     let side = 0, centre = 0, sideI = -1;
     const now = performance.now();
@@ -252,27 +288,28 @@ export function createStory({ scrollTo, rsOverC }) {
     const eS = (p - P_HORIZON) / 0.035;
     const hit = eS > 0 && eS < 1 ? (1 - eS) ** 2 : 0;
     const tide = smooth(0.93, 0.98, p) * (1 - smooth(0.985, 1, p));
-    const amp = matter.still ? 0 : 9 * hit + 4 * tide;
+    const amp = matter.still ? 0 : 9 * hit + (W0 > 0 ? 0 : 4 * tide) + 7 * interior.shake;
     shakeT += dt;
     const shx = amp ? Math.round((Math.sin(shakeT * 47) + Math.sin(shakeT * 83 + 1.3) * 0.6) * amp * 6) / 10 : 0;
     const shy = amp ? Math.round((Math.sin(shakeT * 59 + 0.7) + Math.sin(shakeT * 97 + 2.1) * 0.6) * amp * 6) / 10 : 0;
     for (const el of layers) if (el) put(el, 'translate', amp ? `${shx}px ${shy}px` : '');
-    // Spaghettification: in the last moments tides win, and so they do on the page.
-    const sy = 1 + 0.55 * smooth(0.925, 0.968, p);
 
     for (const s of els) {
       let o = smooth(s.s0 - FADE, s.s0, p) * (1 - smooth(s.s1, s.s1 + FADE, p));
-      const w = WIN[s.id];
-      if (w && !matter.still) {
-        const IN = w[0] === null ? (introStart === null ? 0 : Math.min(1, Math.max(0, (now - introStart) / 3400))) : Math.min(1, Math.max(0, (p - w[0]) / (w[1] - w[0])));
-        const OUT = Math.min(1, Math.max(0, (p - w[2]) / (w[3] - w[2])));
+      const w = WIN[s.id], room = s.u !== undefined, x = room ? U - s.u : s.w ? W0 : p;
+      if ((room && !within) || (hush > 0.5)) { s.IN = 0; s.OUT = 0; o = 0; }
+      else if ((room || s.w) && matter.still) { o = smooth(w[0], w[1], x) * (1 - smooth(w[2], w[3], x)); s.IN = 1; s.OUT = 0; }
+      else if (w && !matter.still) {
+        const IN = w[0] === null ? (introStart === null ? 0 : Math.min(1, Math.max(0, (now - introStart) / 3400))) : Math.min(1, Math.max(0, (x - w[0]) / (w[1] - w[0])));
+        const OUT = Math.min(1, Math.max(0, (x - w[2]) / (w[3] - w[2])));
         s.IN = IN; s.OUT = OUT;
         o = matter.textOpacity(IN, OUT);
       } else if (w) { s.IN = 1; s.OUT = 0; }
       // The scrim behind the text darkens as soon as the gas starts to arrive.
       const sc = w && !matter.still ? smooth(0, 0.3, s.IN) * (1 - smooth(0.5, 1, s.OUT)) : o;
-      if (SIDE.has(s.id) && sc > side) { side = sc; sideI = els.indexOf(s); }
+      if ((room || SIDE.has(s.id)) && sc > side) { side = sc; sideI = els.indexOf(s); }
       if (s.id === 'horizon') centre = sc;
+      o *= 1 - Math.min(1, hush * 2);
       put(s.el, 'opacity', o.toFixed(3));
       put(s.el, 'visibility', o > 0.01 ? 'visible' : 'hidden');
       s.el.classList.toggle('live', w && !matter.still ? s.IN > 0.95 && s.OUT < 0.05 : o > 0.6);
@@ -280,22 +317,26 @@ export function createStory({ scrollTo, rsOverC }) {
       // a custom property here would restyle every word in the section.
       if (o > 0.01 || (w && s.IN > 0 && s.OUT < 1)) {
         const mid = (Math.max(s.s0, 0) + Math.min(s.s1, 1)) / 2;
-        const drift = Math.round((mid - p) * 120);
+        const drift = room || s.w ? 0 : Math.round((mid - p) * 120);
         if (s.sys) { s.sys.tx = shx; s.sys.ty = shy + drift; }
-        put(s.el, 'transform', `translate(${shx}px, ${shy + drift}px)` + (s === contactEl && sy > 1.0005 ? ` scale(${(1 / Math.sqrt(sy)).toFixed(3)}, ${sy.toFixed(3)})` : ''));
+        put(s.el, 'transform', `translate(${shx}px, ${shy + drift}px)`);
       }
     }
-    put(needle, 'top', (p * 100).toFixed(2) + '%');
-    for (const { b, s } of navItems) b.classList.toggle('here', p > s.s0 - FADE && p < s.s1 + FADE);
+    put(needle, 'top', (interior.q * 100).toFixed(2) + '%');
+    for (const { b, s } of navItems) b.classList.toggle('here', s.w ? W0 > 0 : s.u !== undefined ? within : !within && p > s.s0 - FADE && p < s.s1 + FADE);
 
     // Accent follows the Doppler shift: disk gold outside, blue inside the horizon.
-    const blue = smooth(1.15, 0.8, r);
+    // (In the tesseract the light is warm again.)
+    const deep = within ? smooth(0, 0.3, U) * (1 - smooth(STATIONS - 0.3, STATIONS, U)) : 0;
+    put(root, '--outside', ((1 - deep) * (W0 > 0 || p > 0.97 ? 0 : 1)).toFixed(3));
+    const blue = smooth(1.15, 0.8, r) * (1 - deep);
     const c0 = [mix(232, 169, blue), mix(196, 193, blue), mix(138, 255, blue)].map(Math.round);
-    put(root, '--accent', `rgb(${c0.join(',')})`);
+    const M = interior.pal, c1 = [0, 1, 2].map((i) => Math.min(255, Math.round(c0[0] * M[i] + c0[1] * M[3 + i] + c0[2] * M[6 + i]))); // this universe's colours
+    put(root, '--accent', `rgb(${c1.join(',')})`);
     let view = null;
 
     // Hot spots: faint always, bright around the projects stage, brighter on hover.
-    const stage = smooth(0.26, 0.31, p) * (1 - smooth(0.45, 0.5, p));
+    const stage = smooth(0.26, 0.31, p) * (1 - smooth(0.45, 0.5, p)) * (1 - smooth(0, 0.5, hush));
     if (stage < 0.05) { cycleT = 0; cycleI = 0; }
     else if (pointed < 0 && (cycleT += dt) > 5) { cycleT = 0; cycleI = (cycleI + 1) % SPOTS.length; }
     for (let i = 0; i < SPOTS.length; i++) {
@@ -312,11 +353,11 @@ export function createStory({ scrollTo, rsOverC }) {
     }
 
     // The end: everything goes white at the centre.
-    state.flash = smooth(0.965, 0.995, p);
-    const chrome = 1 - smooth(0.95, 0.975, p);
+    state.flash = smooth(0.955, 0.995, p) * (1 - smooth(0.02, 0.17, W0));
+    const chrome = Math.max(1 - smooth(0.95, 0.975, p), smooth(0.2, 0.36, W0)) * (1 - 0.999 * smooth(0, 1, hush));
     put(root, '--chrome', chrome.toFixed(3));
     put(root, '--past-hero', smooth(0.03, 0.07, p).toFixed(3));
-    state.scrim[0] = side; state.scrim[1] = centre; state.scrim[2] = chrome;
+    state.scrim[0] = side * (1 - hush); state.scrim[1] = centre * (1 - hush); state.scrim[2] = chrome;
     // Phones: tell the renderer where the text block starts, so it darkens
     // exactly the area under the text.
     if (innerWidth <= 760) {
@@ -348,6 +389,12 @@ export function createStory({ scrollTo, rsOverC }) {
       const Ux = dot(e1, right), Uy = -dot(e1, up), Vx = dot(e2, right), Vy = -dot(e2, up);
       const Ul = Math.hypot(Ux, Uy) || 1, cr = Ux * Vy - Uy * Vx;
       view = { C, R, U: [Ux / Ul, Uy / Ul], tilt: Math.min(1, Math.max(0.12, Math.abs(cr) / Ul)), spin: cr >= 0 ? 1 : -1, los: -dot(e2, f), time: cam.time };
+
+      // In the tesseract the words belong to the room's object instead.
+      if (within && interior.screen) {
+        const o = interior.screen;
+        view = { C: [o.x * W, o.y * H], R: Math.max(24, o.R * H), U: [1, 0], tilt: 0.35, spin: 1, los: 0, time: cam.time };
+      }
 
       // Flare labels. A label goes on the side away from the hole unless that
       // covers the text panel or the depth gauge; if both sides do, only the
@@ -437,7 +484,7 @@ export function createStory({ scrollTo, rsOverC }) {
     state.flash = Math.max(state.flash, eS > 0 && eS < 1 ? 0.1 * (1 - eS) ** 3 : 0);
     // Colour fringes: a custom property, but only on the text sections, and
     // only while they are on.
-    const ab = matter.still ? 0 : Math.round((5 * hit + 3 * smooth(0.92, 0.97, p)) * 4) / 4;
+    const ab = matter.still ? 0 : Math.round((5 * hit + 3 * (W0 > 0 ? 0 : smooth(0.92, 0.97, p)) + 3 * interior.shake) * 4) / 4;
     for (const s of els) put(s.el, '--ab', ab > 0 && s.el.__c.visibility === 'visible' ? String(ab) : '0');
     root.classList.toggle('ab', ab > 0);
 

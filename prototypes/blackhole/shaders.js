@@ -161,6 +161,8 @@ uniform float uSkyGain, uStarGain;
 uniform int uMaxSteps;
 uniform int uCheck;    // 0: full grid; c+1: half-width target holding the pixels with (x+y)%2 == c
 uniform vec4 uSpots[3]; // project hot spots: orbit radius, phase, gain
+uniform float uOut;      // 1: falling in. -1: thrown out of a white hole
+uniform float uCore;     // light pouring out of the horizon (white hole only)
 layout(location = 0) out vec4 outDisk; // rgb: disk radiance, a: sky weight
 layout(location = 1) out vec4 outDir;  // xyz: escape direction, w: sky Doppler factor
 ${COMMON}
@@ -250,7 +252,7 @@ void main() {
   vec3 n = -view;
   float r0 = length(uCamPos);
   vec3 rh = uCamPos / r0;
-  float beta = sqrt(1.0 / r0);
+  float beta = uOut * sqrt(1.0 / r0);
   float nr = dot(n, rh);
   vec3 nt = n - nr * rh;
   float ntl = length(nt);
@@ -313,7 +315,18 @@ void main() {
         }
       }
       x = xn;
-      if (rn < 1.0 && dot(x, v) < 0.0) { ended = true; break; }              // fell through the horizon
+      if (rn < 1.0 && dot(x, v) < 0.0) { // fell through the horizon
+        // Run backwards in time, a horizon only lets things out: a white hole
+        // shines where a black hole is dark.
+        if (uCore > 0.0) {
+          vec3 w = x / rn;
+          float mu = abs(dot(normalize(v), w)); // 1: light leaving straight up
+          float c = fbm(w * 5.0 + vec3(0.0, uTime * 0.10, uTime * 0.06), 4), k = abs(2.0 * c - 1.0);
+          float s = (0.35 + 1.5 * mu * mu) * (0.85 + 0.35 * smoothstep(0.0, 0.6, 1.0 - k * 2.2));
+          col += trans * uCore * s * mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.90, 0.76), 0.25 + 0.75 * mu);
+        }
+        ended = true; break;
+      }
       if (rn > rEsc && dot(x, v) > 0.0) { escaped = 1.0; escDir = normalize(v); ended = true; break; }
       // Heading out past the disk and well beyond closest approach: nothing left
       // to hit and the field is weak, so finish analytically instead of stepping
@@ -405,6 +418,7 @@ uniform float uBloomStr;
 uniform float uBloomNorm;
 uniform float uTime;
 uniform float uFlash;
+uniform mat3 uPal; // this universe's colours
 uniform float uSat;
 uniform float uHueKeep; // how much bright light keeps its colour instead of burning to white
 uniform float uBurn;    // film-like roll-off: the brightest light fades to warm white
@@ -439,6 +453,7 @@ void main() {
   vec3 c = mix(aces(x), hue, uHueKeep);
   float mc = max(c.r, max(c.g, c.b));
   c = mix(c, mc * vec3(1.0, 0.96, 0.9), uBurn * smoothstep(0.3, 1.8, lx));
+  c = uPal * c;
   // Darken the picture where text sits, so it reads over the brightest disk.
   // On phones uScrim.w is the top edge of the text block (0 at the bottom).
   float phone = step(0.001, uScrim.w);
@@ -559,6 +574,7 @@ uniform float uSkyGain, uStarGain;
 uniform vec3 uInvP5500;
 uniform vec3 uCamPos, uCamR, uCamU, uCamF; // same camera as the geodesic pass
 uniform float uTanHalf;
+uniform float uOut; // 1: falling in. -1: thrown out of a white hole
 out vec4 o;
 
 // Which side of the black hole's edge a ray is on, computed exactly. In
@@ -573,7 +589,7 @@ float critQ(vec2 pos) {
   vec3 n = -normalize(uCamF + (uCamR * ndc.x + uCamU * ndc.y) * uTanHalf);
   float r0 = length(uCamPos);
   vec3 rh = uCamPos / r0;
-  float beta = sqrt(1.0 / r0);
+  float beta = uOut * sqrt(1.0 / r0);
   float nr = dot(n, rh);
   float b = r0 * length(n - nr * rh) / max(1.0 - beta * nr, 1e-4);
   const float BC = 2.5980762;
