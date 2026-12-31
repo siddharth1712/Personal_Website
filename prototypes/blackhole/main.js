@@ -1,8 +1,8 @@
-import { radiusAt as storyRadius, mapScroll, whiteRadius, createStory } from './story.js?v=33';
-import { createTesseract } from './tesseract.js?v=4';
-import { createFeed, BODIES } from './feed.js?v=5';
+import { radiusAt as storyRadius, mapScroll, whiteRadius, createStory } from './story.js?v=34';
+import { createTesseract } from './tesseract.js?v=5';
+import { createFeed, BODIES } from './feed.js?v=9';
 import { createPlasma } from './plasma.js?v=10';
-import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=6';
+import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=7';
 
 // Sagittarius A*: M = 4.3e6 solar masses.
 const RS_KM = 1.27e7;
@@ -615,6 +615,9 @@ function frame(now) {
   const aspect = vpW / vpH;
   const wide = Math.min(1, aspect / 1.6);
   const phone = vpW <= 760 ? 1 : 0;
+  // Falling into the tesseract: turn from the last of the sky to face the dark
+  // straight ahead, where it opens.
+  const ent = at.u === null ? 0 : Math.min(1, at.u + 1), face = 1 - smooth(0.02, 0.50, ent);
   let yawDeg = (50 * turnSide + 45 * turnBack) * (0.45 + 0.55 * wide) + params.look;
   let pitchDeg = -14 * turnSide * (1 - turnBack) + params.pitch;
   let fov = params.fovStart + (params.fovEnd - params.fovStart) * smooth(Math.log(30), Math.log(3), lr) + 12 * turnBack;
@@ -622,15 +625,17 @@ function frame(now) {
   if (out > 0) { fov = 50 + 45 * Math.exp(-out * 7); pitchDeg = 0; }
   // The field of view is vertical; widen it on narrow screens so the disk still
   // fits across, capped before the edges distort too much.
-  const tanHalf = Math.min(Math.tan((fov * Math.PI) / 360) * Math.pow(1 / wide, 0.6), Math.tan((57.5 * Math.PI) / 180)) * orbit.zoom;
+  const farTan = Math.tan((params.fovStart * Math.PI) / 360) * Math.pow(1 / wide, 0.6); // the view from far out, where things thrown in are watched from
+  let tanHalf = Math.min(Math.tan((fov * Math.PI) / 360) * Math.pow(1 / wide, 0.6), Math.tan((57.5 * Math.PI) / 180)) * orbit.zoom;
+  if (ent > 0) { tanHalf += (tess.tanAt(aspect, Math.min(1.25, Math.max(0.7, orbit.zoom))) - tanHalf) * smooth(0.10, 0.62, ent); yawDeg *= face; pitchDeg *= face; }
   if (out > 0 && !phone) yawDeg = (Math.atan(0.36 * wide * tanHalf * aspect) * 180) / Math.PI * smooth(0.12, 0.5, out);
   // Phones: aim low by about a third of the half-height, so the hole sits in the
   // upper part of the screen and the text has the bottom.
-  pitchDeg -= phone * (1 - 0.6 * show) * (Math.atan(0.32 * tanHalf) * 180) / Math.PI;
+  pitchDeg -= phone * face * (1 - 0.6 * show) * (Math.atan(0.32 * tanHalf) * 180) / Math.PI;
   let f = radial.map((c) => -c);
-  f = rotY(f, smx * 0.05 + (yawDeg * Math.PI) / 180);
+  f = rotY(f, smx * 0.05 * (1 - 2 * smooth(0.4, 1, ent)) + (yawDeg * Math.PI) / 180);
   let right = norm(cross(f, [0, 1, 0]));
-  f = norm(rotAxis(f, right, -smy * 0.035 + (pitchDeg * Math.PI) / 180));
+  f = norm(rotAxis(f, right, -smy * (0.035 + 0.005 * ent) + (pitchDeg * Math.PI) / 180));
   right = norm(cross(f, [0, 1, 0]));
   const up = cross(right, f);
 
@@ -641,7 +646,8 @@ function frame(now) {
 
   // Inside the horizon: the tesseract. Once it fills the view, the black hole
   // is not traced at all.
-  tess.update(at.t, { time: (now - t0) / 1000, mx: smx, my: smy, aspect: vpW / vpH, phone: vpW <= 760, touch: touchLast,
+  const down = radial.map((c) => -c), across = norm(cross(down, [0, 1, 0]));
+  tess.update(at.u, { hole: { r: rc, tan: tanHalf, right, up, f, across, over: cross(across, down), down }, time: (now - t0) / 1000, mx: smx, my: smy, aspect: vpW / vpH, phone: vpW <= 760, touch: touchLast,
     az: orbit.az, el: orbit.el, zoom: Math.min(1.25, Math.max(0.7, orbit.zoom)) });
   if (tess.on && !tess.full) settle = Math.max(settle, 0.3); // both at once: not a fair speed test
   if (tess.full) { geoFull = true; histValid = false; prevF = null; lastR = 0; bindTarget(hdr); }
@@ -789,8 +795,8 @@ function frame(now) {
   passMark('feed');
   if (!tess.full) {
     const beta = (out > 0 ? -1 : 1) * Math.sqrt(1 / rc);
-    feed.update(dt, { pos, f, right, up, tanHalf, aspect: vpW / vpH, dt, white: out > 0 ? 1 : 0,
-      jet: palette() === UNIVERSES[0] ? [0.36, 0.55, 1] : [1, 0.62, 0.30], ab: Math.sqrt(Math.max(0.02, (1 - beta) / (1 + beta))), big: (tanHalf / 0.3) * Math.sqrt(Math.min(1, vpW / vpH)) }, (now - t0) / 1000);
+    feed.update(dt, { pos, f, right, up, tanHalf, aspect: vpW / vpH, dpr: outH / vpH, dt, white: out > 0 ? 1 : 0,
+      jet: palette() === UNIVERSES[0] ? [0.36, 0.55, 1] : [1, 0.62, 0.30], ab: Math.sqrt(Math.max(0.02, (1 - beta) / (1 + beta))), far: farTan, big: (farTan / 0.3) * Math.sqrt(Math.min(1, vpW / vpH)) }, (now - t0) / 1000);
     feed.draw(hdr, vao);
   }
   // The words' gas, lit like the disk, before bloom picks it up.
@@ -861,6 +867,7 @@ function frame(now) {
   gl.uniform1f(compProg.u.uTime, (now - t0) / 1000);
   flashCover.t = Math.max(0, flashCover.t - dt * 0.9);
   gl.uniform1f(compProg.u.uFlash, Math.max(story.flash, flashCover.t));
+  gl.uniform3fv(compProg.u.uBurst, depth > 0.94 && flashCover.t === 0 ? (out > 0 ? [0.92, 0.86, 1.1] : [1.2, 0.86, 0.56]) : [0, 0, 0]);
   gl.uniform1f(compProg.u.uSat, params.saturation);
   gl.uniform1f(compProg.u.uHueKeep, params.hueKeep);
   gl.uniform1f(compProg.u.uBurn, params.burn);
@@ -957,7 +964,7 @@ function frame(now) {
   }
 
   const sT = performance.now();
-  story.update(depth, r, dt, { pos, f, right, up, tanHalf, time: ((now - t0) / 1000) * params.timeScale }, { q: progress, t: at.t, w: out, screen: tess.screen, hush: show, shake: feed.shake, pal: palette() });
+  story.update(depth, r, dt, { pos, f, right, up, tanHalf, time: ((now - t0) / 1000) * params.timeScale }, { q: progress, u: at.u, w: out, screen: tess.screen, hush: show, shake: feed.shake, pal: palette() });
   storyMs += (performance.now() - sT - storyMs) * 0.1;
   // HUD + overlay text.
   hudTimer += dt;
@@ -979,7 +986,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 // Build the tesseract's objects while the page is idle.
 const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
-const warm = () => { if (tess.warm()) idle(warm); };
+const warm = () => { if (tess.warm() || feed.warm()) idle(warm); };
 setTimeout(() => idle(warm), 2500);
 
 // --- Feed the hole -------------------------------------------------------------
@@ -1100,10 +1107,14 @@ window.__bh = {
   setScale(sc) { params.autoQuality = 0; renderScale = sc; allocGeo(); },
   set(p) { forced = p; progress = p; },
   tess, feed,
+  // Draw one frame at clock time ms, in this call: for filming a sequence step by step.
+  step(ms) { noRaf = true; try { frame(ms); } finally { noRaf = false; } },
+  get clock() { return last; },
   go(fn) { showFrom = forced ?? scrollTarget(); fn(feed); },
   white(w) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const k = (lo + hi) / 2; if (mapScroll(k).w < w) lo = k; else hi = k; } this.set(hi); },
-  // Jump to stop u (0..8) of the tesseract.
-  room(u) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (mapScroll(m).t < u / 8) lo = m; else hi = m; } this.set(hi); },
+  // Jump to stop u (0..8) of the tesseract; -1..0 is the way in, 8..9 the way out.
+  room(u) { this.set(this.roomAt(u)); },
+  roomAt(u) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, x = mapScroll(m); if ((x.u ?? (x.w > 0 ? 99 : -99)) < u) lo = m; else hi = m; } return hi; },
   get orbit() { return { ...orbit }; },
   setBloomSkip(k) { forceBloomSkip = k; allocOutput(); },
   // Median wall time per frame, GPU included (works in hidden tabs).

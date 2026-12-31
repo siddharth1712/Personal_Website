@@ -168,14 +168,21 @@ function body(n) {
     cp([s * 0.115, -0.45, 0.01], [s * 0.125, -0.87, -0.01], 0.060, 0.036);
     cp([s * 0.125, -0.91, 0.0], [s * 0.145, -0.925, 0.13], 0.038, 0.03);
   }
-  const dist = (p, k) => {
-    const d = k.b.map((v, i) => v - k.a[i]), q = p.map((v, i) => v - k.a[i]);
-    const t = min(1, max(0, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)));
-    return hypot(...q.map((v, i) => v - d[i] * t)) - (k.r0 + (k.r1 - k.r0) * t);
+  // Distance to the surface; negative inside. A smooth union, so limbs flow into
+  // the trunk. Plain numbers only: this runs a few million times.
+  const K = 0.035, N = caps.length;
+  const C = new Float64Array(caps.flatMap(({ a, b, r0, r1 }) => { const d = b.map((v, i) => v - a[i]); return [...a, ...d, 1 / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2), r0, r1 - r0]; }));
+  const field = (x, y, z) => {
+    let d = 1;
+    for (let i = 0, o = 0; i < N; i++, o += 9) {
+      const qx = x - C[o], qy = y - C[o + 1], qz = z - C[o + 2], dx = C[o + 3], dy = C[o + 4], dz = C[o + 5];
+      let t = (qx * dx + qy * dy + qz * dz) * C[o + 6]; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = qx - dx * t, ey = qy - dy * t, ez = qz - dz * t, e = sqrt(ex * ex + ey * ey + ez * ez) - (C[o + 7] + C[o + 8] * t);
+      const g = d > e ? d - e : e - d, h = g < K ? (K - g) / K : 0;
+      d = (d < e ? d : e) - h * h * K * 0.25;
+    }
+    return d;
   };
-  // Smooth union, so limbs flow into the trunk.
-  const K = 0.035;
-  const field = (p) => { let d = 1; for (const k of caps) { const e = dist(p, k), h = max(K - abs(d - e), 0) / K; d = min(d, e) - h * h * K * 0.25; } return d; };
   const area = caps.map((k) => (hypot(...k.b.map((v, i) => v - k.a[i])) + k.r0 + k.r1) * (k.r0 + k.r1));
   const T = area.reduce((a, b) => a + b, 0);
   const c = cloud();
@@ -185,13 +192,13 @@ function body(n) {
       const k = caps[i], t = random() * 1.3 - 0.15, z = random() * 2 - 1, a = random() * 2 * PI, s = sqrt(1 - z * z);
       const r = k.r0 + (k.r1 - k.r0) * min(1, max(0, t)), u = min(1, max(0, t)), dir = [s * cos(a), z, s * sin(a)];
       let p = dir.map((v, j) => k.a[j] + (k.b[j] - k.a[j]) * u + v * r);
-      if (field(p) < -0.012) continue; // buried in another part
+      if (field(p[0], p[1], p[2]) < -0.012) continue; // buried in another part
       let g; // slide onto the smooth surface
       for (let m = 0; m < 2; m++) {
-        const d = field(p), e = 0.004;
-        g = [0, 1, 2].map((j) => { const h = [...p]; h[j] += e; return (field(h) - d) / e; });
-        const l = hypot(...g) || 1; g = g.map((v) => v / l);
-        p = p.map((v, j) => v - g[j] * d);
+        const [x, y, z] = p, d = field(x, y, z), e = 0.004;
+        g = [field(x + e, y, z) - d, field(x, y + e, z) - d, field(x, y, z + e) - d];
+        const l = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1; g = g.map((v) => v / l);
+        p = [x - g[0] * d, y - g[1] * d, z - g[2] * d];
       }
       return { p, n: g, tone: 0.25 + 0.5 * random() };
     }

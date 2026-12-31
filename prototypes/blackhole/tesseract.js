@@ -3,7 +3,7 @@
 // lattice shader and the objects made of light that stand in the rooms.
 // It draws straight into the HDR scene, so the bloom, exposure and film
 // response are the same as for the black hole outside.
-import { SHAPES } from './rooms.js?v=1';
+import { SHAPES } from './rooms.js?v=2';
 
 export const STATIONS = SHAPES.length + 1; // an opening corridor, then the rooms
 const BEAM = 0.105; // half thickness of a beam; the lattice spacing is 1
@@ -33,8 +33,13 @@ for (let i = 0; i < STATIONS; i++) {
 for (const s of stations) s.obj = add(s.J, s.f, 1);
 
 // Where the camera is at u (0..STATIONS): each unit is a stop, then a flight.
-const STOP = 0.6;
+// Before 0 it is still falling in, down the first corridor from far away; after
+// the last stop it falls on, faster and faster.
+const STOP = 0.6, FROM = 44, ON = 60;
+const first = stations[0], final = stations[STATIONS - 1];
 function pathAt(u) {
+  if (u < 0) return { i: 0, v: 0, k: 0, pos: add(first.J, first.f, 0.12 - FROM * Math.pow(-u, 2.3)), f: first.f, up: first.up, fly: 0 };
+  if (u >= STATIONS) return { i: STATIONS - 1, v: 1, k: 1, pos: add(final.J, final.f, 0.28 + ON * Math.pow(u - STATIONS, 2.2)), f: final.f, up: final.up, fly: 0 };
   const i = Math.min(STATIONS - 1, Math.max(0, Math.floor(u))), v = u - i, s = stations[i];
   const creep = 0.12 + 0.16 * Math.min(1, v / STOP);
   const k = Math.max(0, (v - STOP) / (1 - STOP));
@@ -53,7 +58,14 @@ const FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform vec2 uSize, uShift;
 uniform vec3 uCam, uR, uU, uF;
-uniform float uTan, uTime, uReveal, uFog, uPix;
+uniform float uTan, uTime, uFog, uPix;
+// The way in and out. Light threads run along the direction of travel (uAxis);
+// uOf: how far the beams along x, y and z have formed; uDash: how long the
+// threads have grown; uFast: how much the speed squeezes the view forward
+// (1: not at all); uPoint: the light at the far end; uR0: where we are inside
+// the hole while its sky is still in view (0: it is not).
+uniform vec3 uAxis, uOf;
+uniform float uDash, uFast, uPoint, uR0;
 uniform vec4 uL0, uL1; // the lights of the nearest two rooms: position, strength
 out vec4 o;
 const float W = ${BEAM.toFixed(4)};
@@ -87,6 +99,10 @@ vec3 threads(float u, float s, float seed, float freq, float px) {
   // Pulses of light travelling down the thread: time passing.
   float q = fract(s * 0.23 + (a > 0.5 ? 1.0 : -1.0) * uTime * (0.03 + 0.07 * b) + a * 7.0);
   along += step(0.72, b) * 7.0 * exp(-pow((q - 0.5) * 24.0, 2.0));
+  if (uDash < 1.0) { // young threads are sparks, then streaks, then lines
+    float z = fract(s * (0.05 + 0.10 * a) + b * 13.0), l = uDash * (0.35 + 0.9 * b);
+    along = along * smoothstep(0.0, 0.02, z) * smoothstep(l + 0.02, l * 0.5, z) * (1.0 + 1.4 * (1.0 - uDash)) * smoothstep(1.02 - uDash * 1.6, 1.0 - uDash * 1.6 + 0.3, a);
+  }
   vec3 c = ember(clamp(a * 0.9 + 0.12 * along, 0.0, 1.0));
   if (a > 0.955) c = vec3(0.42, 0.62, 1.0);
   return c * line * along * (0.25 + 1.5 * a * a);
@@ -98,8 +114,26 @@ vec3 light(vec4 L, vec3 p, vec3 n) {
 void main() {
   vec2 ndc = (gl_FragCoord.xy / uSize * 2.0 - 1.0 - uShift) * vec2(uSize.x / uSize.y, 1.0) * uTan;
   vec3 rd = normalize(uF + ndc.x * uR + ndc.y * uU);
-  rd += vec3(equal(rd, vec3(0.0))) * 1e-5;
-  vec3 inv = 1.0 / rd, k = W * abs(inv), sg = sign(rd);
+  float seen = 1.0, pixel = uPix, boost = 1.0, c0 = clamp(dot(rd, uAxis), -1.0, 1.0);
+  if (uR0 > 0.0) {
+    // Inside the horizon the sky still fills part of the view. The beams are
+    // only in the dark: rays that never came from outside (same test as critQ).
+    float D = 1.0 - c0 * inversesqrt(uR0), b = uR0 * sqrt(1.0 - c0 * c0) / max(D, 1e-4);
+    seen = D <= 0.0 ? 1.0 : smoothstep(2.75, 5.5, b);
+    if (seen <= 0.0) { o = vec4(0.0); return; }
+  }
+  if (uFast > 1.001) {
+    // Aberration: at speed, the whole scene crowds into the way ahead, and
+    // brightens there. tan(there / 2) = uFast tan(here / 2).
+    float t2 = (1.0 - c0) / (1.0 + c0 + 1e-5), k2 = uFast * uFast * t2, c1 = (1.0 - k2) / (1.0 + k2);
+    vec3 side = rd - c0 * uAxis; side /= max(length(side), 1e-6);
+    rd = uAxis * c1 + side * sqrt(max(1.0 - c1 * c1, 0.0));
+    float mag = uFast * (1.0 + t2) / (1.0 + k2); pixel *= max(mag, 0.3);
+    boost = clamp(pow(mag, 0.75), 0.0, 6.0);
+    seen *= mix(1.0, smoothstep(-1.0, 0.1, c1), smoothstep(1.0, 2.5, uFast));
+  }
+  rd += vec3(lessThan(abs(rd), vec3(1e-5))) * 2e-5;
+  vec3 inv = 1.0 / rd, ai = abs(inv), sg = sign(rd), Wf = W * uOf;
   vec3 cell = floor(uCam + 0.5);
   vec3 col = vec3(0.0);
   float t0 = 0.0, hit = -1.0, cover = 0.0;
@@ -107,10 +141,9 @@ void main() {
     vec3 m = (cell - uCam) * inv;
     vec3 far = m + 0.5 * abs(inv);
     float t1 = min(far.x, min(far.y, far.z));
-    vec3 a = m - k, b = m + k;
-    // The three beams through this node.
-    vec3 tn = vec3(max(a.y, a.z), max(a.x, a.z), max(a.x, a.y));
-    vec3 tf = vec3(min(b.y, b.z), min(b.x, b.z), min(b.x, b.y));
+    // The three beams through this node, each as thick as it has grown.
+    vec3 tn = vec3(max(m.y - Wf.x * ai.y, m.z - Wf.x * ai.z), max(m.x - Wf.y * ai.x, m.z - Wf.y * ai.z), max(m.x - Wf.z * ai.x, m.y - Wf.z * ai.y));
+    vec3 tf = vec3(min(m.y + Wf.x * ai.y, m.z + Wf.x * ai.z), min(m.x + Wf.y * ai.x, m.z + Wf.y * ai.z), min(m.x + Wf.z * ai.x, m.y + Wf.z * ai.y));
     vec3 ok = step(tn, tf) * step(tn, vec3(t1)) * step(vec3(t0 - 1e-4), tn);
     vec3 th = mix(vec3(1e9), tn, ok);
     float tb = min(th.x, min(th.y, th.z));
@@ -127,18 +160,20 @@ void main() {
       bool flip = id > 0.31;
       float u = flip ? q.y : q.x, s = flip ? q.x : q.y;
       float e = flip ? g.y : g.x;
-      float open = smoothstep(0.20, 0.43, e);
-      float fade = exp(-t * 0.21) * smoothstep(uReveal, uReveal - 2.0, t) * smoothstep(0.02, 0.35, t);
-      float px = t * uPix / max(abs(rd[j]), 0.12);
+      float open = smoothstep(0.20, 0.43, e), grown = uOf[j == 0 ? (flip ? 1 : 2) : j == 1 ? (flip ? 2 : 0) : (flip ? 0 : 1)];
+      if (grown <= 0.0) continue;
+      float fade = exp(-t * 0.21) * grown * smoothstep(0.02, 0.35, t);
+      float px = t * pixel / max(abs(rd[j]), 0.12);
       if (open > 0.0) col += threads(u, s, id * 13.0, 46.0, px) * open * fade * 0.055;
     }
     if (tb < 1e8) {
       hit = tb;
-      vec3 p = uCam + rd * tb, l = p - cell, n; float s, u;
+      vec3 p = uCam + rd * tb, l = p - cell, n, a; float s, u, w;
+      w = tb == th.x ? Wf.x : tb == th.y ? Wf.y : Wf.z; a = m - w * ai;
       if (tb == th.x)      { s = p.x; if (a.y > a.z) { n = vec3(0, -sg.y, 0); u = l.z; } else { n = vec3(0, 0, -sg.z); u = l.y; } }
       else if (tb == th.y) { s = p.y; if (a.x > a.z) { n = vec3(-sg.x, 0, 0); u = l.z; } else { n = vec3(0, 0, -sg.z); u = l.x; } }
       else                 { s = p.z; if (a.x > a.y) { n = vec3(-sg.x, 0, 0); u = l.y; } else { n = vec3(0, -sg.y, 0); u = l.x; } }
-      float px = tb * uPix / max(abs(dot(rd, n)), 0.08);
+      float px = tb * pixel / max(abs(dot(rd, n)), 0.08);
       float seed = h3(vec3(cell - n * 3.0) * (vec3(1.0) - vec3(tb == th.x, tb == th.y, tb == th.z)) + 5.0) * 23.0;
       vec3 e = threads(u, s, seed, 150.0, px) * 0.11 + threads(u, s, seed + 3.0, 38.0, px) * 0.16;
       // Worn, stretched material between the threads, lit by the rooms.
@@ -150,28 +185,32 @@ void main() {
       vec3 al = abs(l);
       float corner = max(min(al.x, al.y), max(min(al.x, al.z), min(al.y, al.z)));
       float mx = max(al.x, max(al.y, al.z));
-      e *= mix(0.35, 1.0, smoothstep(W, W * 2.6, mx));
-      float edge = smoothstep(W - 0.004 - px * 1.5, W - px * 0.5, abs(u));
+      e *= mix(1.0, mix(0.35, 1.0, smoothstep(W, W * 2.6, mx)), min(uOf.x, min(uOf.y, uOf.z)));
+      float edge = smoothstep(w - 0.004 - px * 1.5, w - px * 0.5, abs(u));
       e += ember(0.75) * edge * 0.10 * (0.3 + n1(s * 3.0 + seed)) * min(1.0, 0.006 / max(px, 1e-4) + 0.2) * smoothstep(W, W * 1.6, mx);
-      float show = smoothstep(uReveal, uReveal - 1.5, tb);
-      col += e * exp(-tb * 0.21) * show;
-      cover = show;
+      float full = min(1.0, w / W * 1.2);
+      col += e * exp(-tb * 0.21) * full * mix(1.0, smoothstep(0.0, 1.5, tb), 1.0 - full);
+      cover = 1.0;
       break;
     }
-    if (t1 > 14.0 || t1 > uReveal) break;
+    if (t1 > 14.0) break;
     t0 = t1;
     cell += sg * step(far, vec3(t1));
   }
-  float d = hit > 0.0 ? mix(14.0, hit, cover) : 14.0; // beams not there yet leave no outline in the haze
+  float d = hit > 0.0 ? mix(14.0, hit, min(uOf.x, uOf.z)) : 14.0; // beams not there yet leave no outline in the haze
   float air = 1.0 - exp(-d * 0.12);
   // Haze: the glow of everything too far away to make out.
   col += vec3(0.034, 0.0135, 0.0042) * air * air * uFog;
   // Far down each corridor the light of the rest runs together.
-  vec3 ar = abs(rd);
-  float down = 1.0 - max(ar.x, max(ar.y, ar.z));
-  col += (vec3(0.62, 0.30, 0.11) * exp(-down * 1500.0) + vec3(0.16, 0.065, 0.02) * exp(-down * 260.0)) * uFog * smoothstep(2.5, 11.0, d);
-  float alpha = max(cover, uFog);
-  o = vec4(max(col, 0.0), alpha);
+  // (Down the ones to the sides only once there are beams to make them.)
+  vec3 dn = 1.0 - abs(rd), side = mix(vec3(min(uOf.x, min(uOf.y, uOf.z))), vec3(1.0), abs(uAxis)); side *= side;
+  col += (vec3(0.62, 0.30, 0.11) * dot(exp(-dn * 1500.0), side) + vec3(0.16, 0.065, 0.02) * dot(exp(-dn * 260.0), side)) * uFog * smoothstep(2.5, 11.0, d);
+  col *= boost;
+  if (uPoint > 0.0) { // the light at the end, before there is anything else to see
+    float th2 = 2.0 * (1.0 - c0);
+    col += uPoint * (vec3(1.0, 0.80, 0.58) * 0.00045 / (th2 + 0.00016) + vec3(0.9, 0.36, 0.12) * 0.0035 / (th2 + 0.020)) * smoothstep(1.6, 0.2, th2);
+  }
+  o = vec4(max(col, 0.0) * seen, 1.0);
 }`;
 
 const POINT_VS = /* glsl */ `#version 300 es
@@ -302,27 +341,54 @@ void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2
   }
 
   const S = { on: false, full: false, u: -1, cam: null, screen: null };
-  // t: 0..1 through the interior. env: { time, mx, my, aspect, phone, az, el, zoom }
-  S.update = (t, env) => {
-    S.on = t > 0 && t < 1;
+  // Inside the hole, looking straight down it: is all of the sky out of view?
+  // It is once the ray into a corner of the picture (or a little further, as the
+  // head can turn) is one that never came from outside.
+  const skyGone = (r, tan, aspect) => {
+    const a = Math.atan(tan * Math.hypot(aspect, 1)) + 0.05, D = 1 - Math.cos(a) / Math.sqrt(r);
+    return D <= 0 || (r * Math.sin(a)) / D > 5.6;
+  };
+  // How wide the view is inside, as the tangent of half its height.
+  S.tanAt = (aspect, zoom) => Math.min(1.35, 0.66 * Math.pow(1 / Math.min(1, aspect / 1.6), 0.45)) * zoom;
+  // u: -1..0 falling in, 0..STATIONS the rooms, then 1 more falling on; null when
+  // outside. env: { time, mx, my, aspect, phone, az, el, zoom, hole }, hole being
+  // the camera in the black hole: { r, tan, right, up, f, across, over, down }.
+  S.update = (u, env) => {
+    S.on = u !== null;
     S.full = false;
     if (!S.on) { S.screen = null; return; }
-    const u = t * STATIONS;
     const c = pathAt(u);
-    const enter = smooth(0, 0.34, u), leave = smooth(STATIONS - 0.42, STATIONS - 0.02, u);
+    const e = Math.min(1, u + 1), x = Math.max(0, u - STATIONS); // progress of the way in, and of the way out
     S.u = u;
-    S.reveal = 15 * Math.min(enter, 1 - leave);
-    S.fog = smooth(0, 0.16, u) * (1 - smooth(STATIONS - 0.4, STATIONS - 0.12, u));
-    S.full = S.fog >= 0.999;
-    const wide = Math.min(1, env.aspect / 1.6);
-    const tan = Math.min(1.35, 0.66 * Math.pow(1 / wide, 0.45)) * (1 + 0.32 * c.fly) * env.zoom;
+    S.full = e > 0.94 || (e > 0.50 && skyGone(env.hole.r, env.hole.tan, env.aspect));
+    S.axis = u >= STATIONS ? final.f : first.f;
+    // Falling in, a point of light opens out until it is all around us. The
+    // streaks it is made of thicken into beams; the ones across our path, too
+    // fast to see at first, come in as we slow. The way out is the reverse.
+    S.fast = e < 1 ? 1 + 17 * Math.pow(1 - smooth(0.04, 0.92, e), 1.7) : 1 + 7 * Math.pow(x, 1.6);
+    S.dash = e < 1 ? 0.06 + 0.94 * smooth(0.12, 0.72, e) : 1;
+    const along = e < 1 ? 0.10 + 0.90 * smooth(0.25, 0.85, e) : 1 - 0.55 * smooth(0.1, 0.7, x), across = e < 1 ? smooth(0.62, 0.98, e) : 1 - smooth(0.04, 0.40, x);
+    S.of = [across, across, across].map((v, i) => (Math.abs(S.axis[i]) > 0.5 ? along : v));
+    S.fog = e < 1 ? smooth(0.35, 0.98, e) : 1;
+    S.point = e < 1 ? 1.5 * smooth(0.0, 0.42, e) ** 2 * (1 - smooth(0.45, 0.95, e)) : 9 * Math.pow(x, 2.2);
+    S.r0 = S.full ? 0 : env.hole.r;
+    const tan = e < 1 ? env.hole.tan : S.tanAt(env.aspect, env.zoom) * (1 + 0.32 * c.fly + 0.35 * smooth(0, 0.6, x));
     // Looking around: the head turns a little with the pointer.
     let f = c.f, up = c.up, r = cross(f, up);
-    f = rot(f, up, -env.mx * 0.05); f = rot(f, r, -env.my * 0.04);
-    r = cross(f, up); const rl = Math.hypot(...r); r = r.map((x) => x / rl); up = cross(r, f);
-    let pos = add(add(c.pos, r, env.mx * 0.03), up, -env.my * 0.02);
+    if (e < 1) {
+      // Still turning in from the view of the sky: the same head movement, in
+      // the corridor's axes, which point straight down the hole. A slow roll.
+      const h = env.hole, to = (v) => add(add(add([0, 0, 0], r, dot(v, h.across)), c.up, dot(v, h.over)), c.f, dot(v, h.down)), roll = 1.5 * Math.pow(1 - e, 2);
+      const [f1, up1, r1] = [h.f, h.up, h.right].map((v) => rot(to(v), S.axis, roll));
+      f = f1; up = up1; r = r1;
+    } else {
+      f = rot(f, up, -env.mx * 0.05); f = rot(f, r, -env.my * 0.04);
+      r = cross(f, up); const rl = Math.hypot(...r); r = r.map((v) => v / rl); up = cross(r, f);
+    }
+    const settled = smooth(0.6, 1, e) * (1 - smooth(0.05, 0.45, x));
+    let pos = add(add(c.pos, r, env.mx * 0.03 * settled), up, -env.my * 0.02 * settled);
     // Desktop: rooms sit right of the text. Phones: above it.
-    const shift = env.phone ? [0, 0.36] : [0.34 * Math.min(1, env.aspect / 1.5), 0.02];
+    const shift = (env.phone ? [0, 0.36] : [0.34 * Math.min(1, env.aspect / 1.5), 0.02]).map((v) => v * settled);
     S.cam = { pos, f, r, up, tan, shift, u, i: c.i, fly: c.fly };
     // The object ahead: the one here, or the next once we have turned to it.
     S.draws = [];
@@ -354,12 +420,13 @@ void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2
     gl.useProgram(lattice.p);
     common(lattice.u);
     gl.uniform1f(lattice.u.uPix, (2 * c.tan) / target.h);
-    gl.uniform1f(lattice.u.uReveal, S.reveal);
+    gl.uniform3fv(lattice.u.uAxis, S.axis); gl.uniform3fv(lattice.u.uOf, S.of);
+    gl.uniform1f(lattice.u.uDash, S.dash); gl.uniform1f(lattice.u.uFast, S.fast); gl.uniform1f(lattice.u.uPoint, S.point); gl.uniform1f(lattice.u.uR0, S.r0);
     gl.uniform1f(lattice.u.uFog, S.fog);
     gl.uniform4fv(lattice.u.uL0, S.lights[0]);
     gl.uniform4fv(lattice.u.uL1, S.lights[1]);
     if (S.full) gl.disable(gl.BLEND);
-    else { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+    else { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } // light in the dark, nothing to hide
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (S.draws.length) {

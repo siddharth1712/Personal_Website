@@ -8,6 +8,14 @@
 // particles with transform feedback. Positions on screen include light bending
 // (thin lens about the hole) and the falling camera's aberration, so debris
 // passing behind the hole wraps round its edge like the disk does.
+//
+// The particles are not drawn as dots. They are gathered into a small buffer
+// that holds, for every point on screen, how much gas is there, how it glows
+// and which part of the body it came from. A second pass shades that as gas you
+// cannot see through, with its fine structure laid out in the body's own
+// coordinates: as the flow stretches the body, it stretches the detail too.
+import { createBodies, BODY_VS, BODY_FS, ROCK_VS, ROCK_FS, plateSeeds, PLATES, TIDE_MAX } from './bodies.js?v=4';
+import { createStreams, STREAM_VS, STREAM_FS } from './stream.js?v=9';
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -21,33 +29,45 @@ const ballPoint = () => { const z = rand(1, -1), a = rand(6.2832), s = Math.sqrt
 // What can be thrown in. size is relative to the view, not to scale. soft: how
 // far out the tides win (Rₛ). gas: colour of the debris.
 export const BODIES = {
-  star: { name: 'Star', kind: 0, size: 0.050, soft: 15, gas: [1.0, 0.72, 0.36], glow: [1.0, 0.70, 0.36], power: 1 },
-  giant: { name: 'Red giant', kind: 0, size: 0.085, soft: 18, gas: [1.0, 0.36, 0.12], glow: [1.0, 0.34, 0.11], power: 1.2 },
-  planet: { name: 'Planet', kind: 1, size: 0.038, soft: 8, gas: [0.75, 0.42, 0.25], glow: [0.5, 0.7, 1], power: 0.45 },
-  gasgiant: { name: 'Gas giant', kind: 2, size: 0.055, soft: 11, gas: [0.95, 0.62, 0.38], glow: [1, 0.8, 0.6], power: 0.6 },
-  comet: { name: 'Comet', kind: 4, size: 0.013, soft: 13, gas: [0.55, 0.80, 1.0], glow: [0.55, 0.8, 1], power: 0.25 },
-  neutron: { name: 'Neutron star', kind: 3, size: 0.013, soft: 3.4, gas: [0.62, 0.78, 1.0], glow: [0.6, 0.78, 1], power: 1.6, compact: true },
-  hole: { name: 'Black hole', kind: 5, size: 0.026, soft: 0, gas: [1, 0.6, 0.3], glow: [1, 0.6, 0.3], power: 2, compact: true },
+  star: { name: 'Star', kind: 0, size: 0.082, soft: 17, gas: [1.0, 0.63, 0.25], glow: [1.0, 0.72, 0.40], power: 1, T: 5300, hot: 1, stream: { rt: 11, hot: 1.10, tau: 6 } },
+  giant: { name: 'Red giant', kind: 6, size: 0.125, soft: 20, gas: [1.0, 0.36, 0.12], glow: [1.0, 0.40, 0.14], power: 1.2, T: 3350, hot: 0.8, stream: { rt: 14, hot: 0.86, tau: 5 } },
+  planet: { name: 'Planet', kind: 1, size: 0.070, soft: 9, gas: [0.30, 0.225, 0.165], glow: [0.5, 0.7, 1], power: 0.45, rock: true, hot: 0.16, stream: { rt: 9, hot: 0.78, tau: 7, kind: 1 } },
+  gasgiant: { name: 'Gas giant', kind: 2, size: 0.080, soft: 12, gas: [0.62, 0.46, 0.32], glow: [1, 0.8, 0.6], power: 0.6, hot: 0.05, stream: { rt: 10.5, hot: 0.06, tau: 8, kind: 2 } },
+  comet: { name: 'Comet', kind: 4, size: 0.011, soft: 11, gas: [0.42, 0.52, 0.60], glow: [0.36, 0.62, 1], power: 0.25, rock: true, hot: 0, stream: { rt: 11, hot: 0.02, tau: 1.6, kind: 4 } },
+  neutron: { name: 'Neutron star', kind: 3, size: 0.013, soft: 3.4, gas: [0.62, 0.78, 1.0], glow: [0.55, 0.74, 1], power: 1.6, compact: true, hot: 1.6, stream: { rt: 3.6, hot: 1.3, tau: 6, kind: 3 } },
+  hole: { name: 'Black hole', kind: 5, size: 0.030, soft: 0, gas: [1, 0.6, 0.3], glow: [1, 0.6, 0.3], power: 2, compact: true, hot: 1 },
 };
+const CORE = { ...BODIES.star, kind: 0, T: 9000, glow: [1.0, 0.86, 0.70] }; // what is inside a red giant
+const REACH = { 0: 2.8, 6: 2.8, 1: 1.7, 2: 2.5, 3: 14, 4: 38 }; // how far a body's light reaches, in radii
 
 const LENS = /* glsl */ `
 uniform vec3 uC, uR, uU, uF;
 uniform float uTan, uAsp, uAb;
-// Direction in which the camera sees the point p.
-vec3 seen(vec3 p) {
+// Direction in which the camera sees the point p. Light from behind the hole
+// comes to us round both sides of it: second picks the fainter, inner image.
+vec3 seenAs(vec3 p, float second) {
   float r0 = length(uC);
   vec3 h = -uC / r0, d = p - uC;
   d /= length(d);
-  float c = clamp(dot(d, h), -1.0, 1.0), b = acos(c);
-  vec3 e = d - c * h; e /= max(length(e), 1e-5);
+  float c = dot(d, h); vec3 e = d - c * h; float s = length(e), b = atan(s, c); e /= max(s, 1e-5);
   float behind = max(dot(p, h), 0.0);
-  float th = 0.5 * (b + sqrt(b * b + 8.0 * behind / (r0 * (r0 + behind))));
+  float q = sqrt(b * b + 8.0 * behind / (r0 * (r0 + behind))), th = 0.5 * (second > 0.5 ? q - b : b + q);
+  // Nothing from behind can arrive from inside the shadow's edge.
+  float rim = asin(min(2.6 * sqrt(max(1.0 - 1.0 / r0, 0.0)) / r0, 1.0)) * smoothstep(-1.0, 1.6, dot(p, h)); rim *= rim; th *= th; th = sqrt(sqrt(th * th + rim * rim));
   th = 2.0 * atan(uAb * tan(min(th, 3.0) * 0.5));
-  return h * cos(th) + e * sin(th);
+  return h * cos(th) + e * sin(th) * (second > 0.5 ? -1.0 : 1.0);
 }
-vec3 clip(vec3 p) { // xy: normalised device coordinates, z: depth along the view
-  vec3 s = seen(p); float z = dot(s, uF);
+vec3 seen(vec3 p) { return seenAs(p, 0.0); }
+vec3 image(vec3 p, float second) { // xy: normalised device coordinates, z: depth along the view
+  vec3 s = seenAs(p, second); float z = dot(s, uF);
   return vec3(dot(s, uR) / (z * uTan * uAsp), dot(s, uU) / (z * uTan), z);
+}
+vec3 clip(vec3 p) { return image(p, 0.0); }
+// How much gets past the disk, for something on its far side.
+float veil(vec3 p) {
+  if (uC.y * p.y >= 0.0) return 1.0;
+  vec3 h = mix(uC, p, uC.y / (uC.y - p.y)); float r = length(h.xz);
+  return 1.0 - 0.6 * smoothstep(2.9, 5.0, r) * smoothstep(14.0, 6.5, r) * smoothstep(0.1, 1.2, abs(p.y));
 }`;
 const HASH = /* glsl */ `
 float h1(float n) { return fract(sin(n * 78.233) * 43758.5453); }`;
@@ -58,7 +78,9 @@ layout(location = 0) in vec4 aP; // position, age (< 0: gone)
 layout(location = 1) in vec4 aV; // velocity, state (0 held together, 1 loose, 2 thrown outward)
 layout(location = 2) in vec4 aO; // place in the body, when it lets go (0..1)
 layout(location = 3) in vec4 aK; // colour, random
-uniform float uTorn, uDt, uReal, uSoft, uStretch, uJet;
+uniform float uTorn, uDt, uReal, uSoft, uStretch;
+uniform mat3 uRot; // the body's own turning
+uniform int uRocks; // the first few are pieces of rock, not gas
 uniform vec3 uCen, uCenV;
 uniform vec4 uWell; // a second mass: the remnant of a collision
 out vec4 oP; out vec4 oV;
@@ -75,13 +97,16 @@ void main() {
   age += uReal;
   if (st < 0.5) {
     float rc = length(uCen); vec3 h = uCen / max(rc, 0.01);
-    float al = dot(aO.xyz, h);
+    vec3 seat = uRot * aO.xyz; float al = dot(seat, h);
     // Tides: drawn out along the line to the hole, squeezed across it.
-    vec3 o = h * al * uStretch + (aO.xyz - h * al) / sqrt(uStretch);
+    vec3 o = h * al * uStretch + (seat - h * al) / sqrt(uStretch);
     x = uCen + o; v = uCenV;
     if (uTorn > 0.5 || rc - al * 1.4 < uSoft * mix(0.36, 1.0, aO.w)) {
-      st = 1.0;
-      v += (vec3(h1(s * 3.0), h1(s * 5.0), h1(s * 7.0)) - 0.5) * 0.05 * length(v);
+      st = 1.0; age = 0.0;
+      // Let go: it keeps the body's speed, plus a little of its own heat.
+      v += (vec3(h1(s * 3.0), h1(s * 5.0), h1(s * 7.0)) - 0.5) * (gl_VertexID < uRocks ? 0.030 : 0.022) * length(v);
+      if (gl_VertexID < uRocks) v += seat / max(length(seat), 1e-3) * 0.012;
+      v += h * al * 0.085 - (seat - h * al) * 0.012; // already being drawn out when it lets go
     }
   } else if (st < 1.5) {
     float dt = uDt / 6.0;
@@ -90,17 +115,11 @@ void main() {
     }
     float r = length(x);
     // Gas that meets the disk is dragged round with it and slowly sinks.
-    float k = 0.05 * exp(-x.y * x.y * 0.8) * smoothstep(15.0, 7.0, r) * smoothstep(1.4, 3.0, r) * (0.3 + s);
+    float k = (gl_VertexID < uRocks ? 0.012 : 0.055) * exp(-x.y * x.y * 0.8) * smoothstep(15.0, 7.0, r) * smoothstep(1.4, 3.0, r) * (0.3 + s);
     vec3 orb = vec3(x.z, 0.0, -x.x) / max(length(x.xz), 0.1) * sqrt(0.5 / max(r - 1.5, 0.5));
     orb -= x / r * 0.045;
     v += (orb - v) * (1.0 - exp(-k * uDt));
-    if (r < 2.7 && uJet > 0.0 && fract(s * 91.7) < uJet) { // some is flung out along the poles
-      float sg = fract(s * 37.0) > 0.5 ? 1.0 : -1.0, a = s * 251.0;
-      float w = h1(s * 17.0); w = w * w * w;
-      x = vec3(cos(a) * (0.03 + 0.45 * w), sg * (1.05 + h1(s * 29.0) * 0.8), sin(a) * (0.03 + 0.45 * w));
-      v = normalize(vec3(cos(a) * 0.16 * w, sg, sin(a) * 0.16 * w)) * (0.55 + 0.45 * h1(s * 11.0));
-      st = 2.0; age = 0.0;
-    } else if (r < 1.04) age = -1.0;
+    if (r < 1.04) age = -1.0;
   } else {
     x += v * uDt * 0.8;
     float a = uDt * 0.10 / (1.0 + dot(x.xz, x.xz) * 0.3), c = cos(a), n = sin(a);
@@ -152,12 +171,12 @@ void main() {
     // Doppler beaming and the redshift of climbing out.
     vec3 v = aV.xyz; float g2 = dot(v, v);
     float dop = sqrt(1.0 + g2) - dot(v, n);
-    beam = clamp(pow(1.0 / max(dop, 0.2), 2.2), 0.12, 5.0) * pow(clamp(1.0 - 1.0 / max(r, 1.0), 0.0, 1.0), 0.8);
+    beam = clamp(pow(1.0 / max(dop, 0.2), 2.2), 0.12, 5.0) * pow(clamp(1.0 - 1.0 / max(r, 1.0), 0.0, 1.0), 1.6);
     beam = mix(1.0, beam, 1.0 - held);
   }
-  float life = aV.w > 1.5 ? exp(-aP.w * 0.75) : 1.0 - smoothstep(uLife * 0.55, uLife, aP.w);
+  float life = aV.w > 1.5 ? exp(-aP.w * 0.75) : smoothstep(1.3, 3.4, r) * (1.0 - smoothstep(uLife * 0.55, uLife, aP.w));
   // A streak is longer than a dot but carries the same light.
-  vC = c * uGain * b * thin * thin * beam * life * uIn * (0.55 + 1.5 * heat) * (0.4 + 1.2 * h1(aK.w * 23.0)) / (1.0 + vL * 0.35);
+  vC = c * uGain * b * thin * thin * beam * life * uIn * veil(x) * (0.55 + 1.5 * heat) * (0.4 + 1.2 * h1(aK.w * 23.0)) / (1.0 + vL * 0.35);
 }`;
 const GAS_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -168,109 +187,104 @@ void main() {
   o = vec4(vC * exp(-d * d * 3.0) * (1.0 - d * d), 0.0);
 }`;
 
-const BODY_VS = /* glsl */ `#version 300 es
+// Gather the gas: amount, glow, and place in the body it came from.
+const POUR_VS = /* glsl */ `#version 300 es
 precision highp float;
-uniform vec2 uAt, uAxis; // centre and direction of stretch, in units of half the height
-uniform float uRad, uPull, uPad, uAsp;
-out vec2 vQ;
+layout(location = 0) in vec4 aP; layout(location = 1) in vec4 aV; layout(location = 2) in vec4 aO; layout(location = 3) in vec4 aK;
+uniform vec4 uCen; // the body, while it leads: gas is drawn out along the line through it
+uniform float uH, uLen, uSize, uLife, uMass, uR0, uHot, uKey, uIn, uShow;
+out vec2 vQ; out float vL; flat out vec4 vA, vB;
+${LENS}
+${HASH}
 void main() {
-  vec2 q = (vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0) * uPad;
-  vec2 k = vec2(uPull, 1.0 / sqrt(uPull)), n = vec2(-uAxis.y, uAxis.x);
-  vec2 p = uAt + (uAxis * q.x * k.x + n * q.y * k.y) * uRad;
-  vQ = uAxis * q.x + n * q.y;
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vQ = q; vL = 0.0; vA = vB = vec4(0.0);
+  if (aP.w < 0.0 || (aV.w < 0.5 && uShow <= 0.0)) return;
+  if (aV.w > 1.5) return; float held = aV.w < 0.5 ? 1.0 : 0.0;
+  vec3 x = aP.xyz, n = uC - x; float D = length(n), r = length(x), age = aP.w; n /= D;
+  if (D < 0.5 || r < 1.03) return;
+  vec3 cd = x - uCen.xyz; float cl = length(cd);
+  vec3 ch = uCen.xyz / max(length(uCen.xyz), 0.1); float ca = dot(cd, ch);
+  // A stream lies along the path its gas follows.
+  vec3 run = mix(aV.xyz, aV.xyz / max(length(aV.xyz), 1e-3) * (abs(ca) * 0.16 + uSize * 0.5), uCen.w);
+  vec3 a = clip(x), e = clip(x - run * uLen * (1.0 - held));
+  if (a.z < 0.06 || e.z < 0.06) return;
+  vec2 pa = a.xy * vec2(uAsp, 1.0), t = pa - e.xy * vec2(uAsp, 1.0); float L = length(t); t = L > 1e-6 ? t / L : vec2(1.0, 0.0); L = min(L, 0.22);
+  // Gas set free spreads out.
+  float ws = uSize * (0.75 + 0.6 * h1(aK.w * 19.0)) * (1.0 + 0.10 * min(age, 6.0)) * smoothstep(0.9, 2.4, r);
+  float w0 = ws / (D * uTan) * uAb, m = 2.4 / uH, w = clamp(w0, m, 0.12);
+  vec2 p = pa - t * L * 0.5 + t * q.x * (L * 0.5 + w) + vec2(-t.y, t.x) * q.y * w;
   gl_Position = vec4(p / vec2(uAsp, 1.0), 0.0, 1.0);
+  vQ = vec2(q.x * (L * 0.5 + w) / w, q.y); vL = L * 0.5 / w;
+  // Mass over the area it covers, so a splat's gas thins as it spreads.
+  float ww = w * D * uTan / uAb, life = 1.0 - smoothstep(uLife * 0.5, uLife, age);
+  float mass = uMass * uR0 * uR0 / (ww * ww * (1.0 + vL * 1.15)) * life * mix(smoothstep(0.0, 0.30, age), 1.0, held) * uIn;
+  // Heat: what it started with, cooling as it spreads, then the disk's.
+  float near = smoothstep(12.0, 2.8, r), own = uHot * exp(-age * 0.20) * (1.0 - 0.85 * near);
+  vec3 v = aV.xyz; float dop = sqrt(1.0 + dot(v, v)) - dot(v, n), red = clamp(1.0 - 1.0 / r, 0.0, 1.0);
+  float beam = clamp(pow(1.0 / max(dop, 0.25), 1.6), 0.25, 3.2) * pow(red, 1.7);
+  vec3 dk = mix(vec3(0.95, 0.27, 0.05), vec3(1.0, 0.62, 0.30), smoothstep(0.45, 1.0, near)) * (0.10 + 1.0 * near * near) * near;
+  vec3 self = aK.rgb * mix(vec3(1.0), vec3(1.0, 0.55, 0.28), smoothstep(0.0, 5.0, age) * step(0.3, uHot)) * own * (0.95 + 0.75 * exp(-age * 0.7));
+  vec3 lit = aK.rgb * vec3(1.0, 0.72, 0.48) * uKey * mix(0.20, 0.34, step(0.03, uHot) * step(uHot, 0.1)) * (1.0 + 2.6 * near) * (1.0 - 0.7 * min(uHot, 1.0)); // cold gas and dust only reflect
+  dk *= mix(0.30, 1.0, smoothstep(0.0, 0.3, uHot)); // dust takes longer to heat than gas
+  vec3 c = (self + dk) * beam + lit * (1.0 - near * 0.8) * pow(red, 1.2);
+  mass *= veil(x) * smoothstep(1.1, 3.1, r); // inside the last orbit gas falls fast, and thins out
+  vA = vec4(c * mass, mass); vec3 b = aO.xyz / uR0; vB = vec4(b, dot(b, b)) * mass;
 }`;
-const BODY_FS = /* glsl */ `#version 300 es
+const POUR_FS = /* glsl */ `#version 300 es
 precision highp float;
-in vec2 vQ; out vec4 o;
-uniform int uKind;
-uniform vec3 uGlow, uSun, uR, uU, uF; // uSun: direction of the hole's light
-uniform float uTime, uSeed, uAlpha, uMelt, uSoftPx;
-uniform vec2 uTail;
-float h3(vec3 p) { p = fract(p * 0.1031 + uSeed); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float vn(vec3 p) {
-  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-float fbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.07 + 3.1; a *= 0.5; } return s; }
-vec3 spin(vec3 n, float a) { float t = 0.35, c = cos(t), s = sin(t); n.xy = mat2(c, s, -s, c) * n.xy; c = cos(a); s = sin(a); n.xz = mat2(c, s, -s, c) * n.xz; return n; }
+in vec2 vQ; in float vL; flat in vec4 vA, vB;
+layout(location = 0) out vec4 oA; layout(location = 1) out vec4 oB;
 void main() {
-  float d2 = dot(vQ, vQ), d = sqrt(d2);
-  vec3 col = vec3(0.0); float al = 0.0;
-  float disc = 1.0 - smoothstep(1.0 - uSoftPx, 1.0 + uSoftPx, d);
-  float z = sqrt(max(1.0 - d2, 0.0));
-  vec3 n = uR * vQ.x + uU * vQ.y - uF * z, m = spin(n, uTime * 0.25);
-  vec3 L = vec3(1.0, 0.62, 0.34) * max(dot(n, uSun), 0.0) * 1.1 + vec3(0.02, 0.025, 0.04);
-  if (uKind == 0 || uKind == 3) {
-    // A star: convection cells, darker limb, corona.
-    float g = fbm(m * 5.0 + uTime * 0.12), f = vn(m * 26.0 - uTime * 0.5);
-    float spots = smoothstep(0.30, 0.42, fbm(m * 2.1 + 7.0));
-    float cell2 = abs(fbm(m * 9.0 - uTime * 0.09) - 0.5) * 2.0;
-    float s = (0.18 + 2.6 * g * g * g + 0.45 * f * g + 0.35 * cell2) * mix(0.30, 1.0, spots) * (0.35 + 0.65 * z);
-    vec3 c = mix(uGlow * uGlow * uGlow, uGlow, clamp(s * 1.3, 0.0, 1.0));
-    if (uKind == 3) { s = 2.2; c = uGlow; }
-    col = c * s * (uKind == 3 ? 1.6 : 0.95) * disc; al = disc;
-    float a = atan(vQ.y, vQ.x);
-    float ray = 0.6 + 0.8 * vn(vec3(cos(a) * 3.0, sin(a) * 3.0, uTime * 0.25 + uSeed)) * vn(vec3(cos(a) * 9.0, sin(a) * 9.0, uTime * 0.4));
-    float edge = max(d - 1.0, 0.0);
-    col += mix(uGlow * uGlow, uGlow, exp(-edge * 4.0)) * (0.42 * exp(-edge * 7.0) * ray + 0.10 * exp(-edge * 2.2) * ray + 0.008 / (0.12 + edge * edge)) * (1.0 - disc) * smoothstep(3.0, 1.6, d) * (uKind == 3 ? 3.0 : 1.0);
-    if (uKind == 3) { // beams sweeping round like a lighthouse
-      float w = uTime * 7.0; vec2 ax = normalize(vec2(cos(w) * 0.55, 1.0));
-      float u = dot(vQ, ax), v = abs(dot(vQ, vec2(-ax.y, ax.x)));
-      col += uGlow * 1.3 * exp(-pow(v / (0.10 + 0.10 * abs(u)), 2.0)) * exp(-abs(u) * 0.33) * (0.5 + 0.5 * sin(w)) * smoothstep(9.0, 5.0, d);
-    }
-  } else if (uKind == 1) {
-    // Oceans, land, ice, cloud, and air along the limb.
-    float h = fbm(m * 2.3 + 11.0), land = smoothstep(0.50, 0.53, h);
-    vec3 sea = mix(vec3(0.010, 0.045, 0.13), vec3(0.03, 0.14, 0.22), smoothstep(0.38, 0.5, h));
-    vec3 soil = mix(vec3(0.10, 0.17, 0.05), vec3(0.33, 0.24, 0.13), smoothstep(0.53, 0.68, h + 0.1 * vn(m * 9.0)));
-    vec3 c = mix(sea, soil, land);
-    c = mix(c, vec3(0.75, 0.8, 0.85), smoothstep(0.80, 0.90, abs(m.y) + 0.1 * vn(m * 7.0)));
-    float cl = smoothstep(0.50, 0.72, fbm(m * vec3(3.0, 5.5, 3.0) + vec3(uTime * 0.03, 4.0, 0.0)));
-    c = mix(c, vec3(0.85), cl * 0.85);
-    vec3 hv = normalize(uSun - uF);
-    col = c * L * 2.1 + vec3(1.0, 0.7, 0.4) * pow(max(dot(n, hv), 0.0), 60.0) * (1.0 - land) * (1.0 - cl) * 0.9;
-    float rim = pow(1.0 - z, 3.0);
-    col += vec3(0.25, 0.5, 1.0) * rim * (0.08 + 0.9 * max(dot(n, uSun) + 0.25, 0.0));
-    col *= disc; al = disc;
-    col += vec3(0.25, 0.5, 1.0) * 0.35 * exp(-max(d - 1.0, 0.0) * 22.0) * (1.0 - disc) * max(dot(normalize(uR * vQ.x + uU * vQ.y), uSun) + 0.4, 0.0);
-  } else if (uKind == 2) {
-    // Banded clouds and a ring.
-    float w = fbm(m * vec3(2.5, 7.0, 2.5) + vec3(uTime * 0.05, 0.0, 0.0));
-    float b = m.y * 8.0 + (w - 0.5) * 2.2, k = 0.5 + 0.5 * sin(b * 1.9) * sin(b * 0.7 + 1.0);
-    vec3 c = mix(vec3(0.46, 0.25, 0.13), vec3(0.86, 0.68, 0.47), k);
-    c = mix(c, vec3(0.92, 0.85, 0.74), smoothstep(0.55, 0.75, w) * 0.6);
-    col = c * L * 1.7 * (0.55 + 0.45 * z) * disc; al = disc;
-    vec3 rn = normalize(vec3(-0.34, 0.86, 0.38)); rn = uR * rn.x + uU * rn.y - uF * rn.z;
-    // Orthographic view: the ring point under this pixel.
-    float t = -dot(uR * vQ.x + uU * vQ.y, rn) / dot(-uF, rn);
-    vec3 rp = uR * vQ.x + uU * vQ.y - uF * t; float rr = length(rp);
-    if (rr > 1.35 && rr < 2.35 && !(t < z && d < 1.0)) {
-      float q = vn(vec3(rr * 26.0, 1.0, 1.0)) * 0.7 + vn(vec3(rr * 80.0, 2.0, 1.0)) * 0.3;
-      float a = smoothstep(1.35, 1.42, rr) * smoothstep(2.35, 2.25, rr) * (0.2 + 0.8 * q) * (1.0 - 0.9 * smoothstep(0.03, 0.0, abs(rr - 1.95)));
-      vec3 back = rp - uSun * dot(rp, uSun); // the planet's shadow
-      float sh = dot(rp, uSun) < 0.0 ? smoothstep(0.92, 1.06, length(back)) : 1.0;
-      vec3 c2 = vec3(1.0, 0.74, 0.5) * vec3(0.72, 0.6, 0.48) * (0.06 + 0.85 * sh);
-      a *= 0.85 * (1.0 - smoothstep(0.35, 0.7, uMelt)); col = mix(col, c2, a); al = max(al, a);
-    }
-  } else {
-    // A comet: a dark lump in a bright haze, tails blown away from the light.
-    col = vec3(0.10, 0.10, 0.11) * L * 3.0 * disc; al = disc;
-    float u = dot(vQ, uTail), v = dot(vQ, vec2(-uTail.y, uTail.x));
-    col += uGlow * 0.55 / (0.5 + d2 * 0.9) * smoothstep(15.0, 6.0, d);
-    float st = 0.6 + 0.7 * vn(vec3(v * 2.2 / (1.0 + u * 0.16), u * 0.3 - uTime * 2.0, 3.0));
-    col += (u > 0.0 ? 1.0 : 0.0) * smoothstep(0.0, 1.5, u) * exp(-u * 0.17) * smoothstep(15.0, 9.0, d) *
-      (uGlow * 0.55 * exp(-pow(v / (0.55 + u * 0.055), 2.0)) + vec3(1.0, 0.75, 0.5) * 0.18 * exp(-pow((v - u * u * 0.02) / (0.7 + u * 0.16), 2.0))) * st;
-  }
-  // Squeezed by tides or struck: the crust cracks and melts.
-  if (uMelt > 0.0 && uKind != 0 && uKind != 3) {
-    float c = abs(fbm(m * 4.0 + 2.0) - 0.5) * 2.0;
-    float cr = smoothstep(0.02 + 0.55 * uMelt * uMelt, 0.0, c) + uMelt * uMelt * 0.35;
-    col = mix(col, vec3(1.0, 0.30, 0.05) * (0.4 + 2.2 * uMelt) * cr + col * (1.0 - uMelt * 0.7), disc * min(1.0, uMelt * 2.0));
-  }
-  o = vec4(max(col, 0.0), al) * uAlpha;
+  float x = max(abs(vQ.x) - vL, 0.0), d2 = x * x + vQ.y * vQ.y; if (d2 > 1.0) discard;
+  float k = (1.0 - d2); k *= k;
+  oA = vA * k; oB = vB * k;
 }`;
+const SHADE_FS = /* glsl */ `#version 300 es
+precision highp float; precision highp sampler3D;
+uniform sampler2D uG0, uG1; uniform sampler3D uN;
+uniform vec2 uSize, uHoleAt; uniform float uAsp, uTime, uHoleR, uGrain;
+out vec4 o;
+// A smooth curve through the small buffer's texels, so its grid never shows.
+vec4 soft(sampler2D t, vec2 uv) {
+  vec2 s = vec2(textureSize(t, 0)), p = uv * s - 0.5, i = floor(p), f = p - i;
+  vec2 w0 = f * (f * (3.0 - f) - 3.0) + 1.0, w1 = f * f * (3.0 * f - 6.0) + 4.0, w3 = f * f * f, w2 = 6.0 - w0 - w1 - w3;
+  vec2 a = w0 + w1, b = w2 + w3, x0 = (i - 0.5 + w1 / a) / s, x1 = (i + 1.5 + w3 / b) / s;
+  return ((texture(t, x0) * a.x + texture(t, vec2(x1.x, x0.y)) * b.x) * a.y + (texture(t, vec2(x0.x, x1.y)) * a.x + texture(t, x1) * b.x) * b.y) / 36.0;
+}
+void main() {
+  vec2 uv = gl_FragCoord.xy / uSize; vec4 g = soft(uG0, uv);
+  if (g.a < 0.004) discard;
+  vec4 b = soft(uG1, uv); vec3 c = g.rgb / g.a, at = b.xyz / g.a; float m2 = b.w / g.a;
+  // Does this pixel hold gas from one part of the body, or from all over?
+  float one = clamp(dot(at, at) / max(m2, 1e-3) * 1.25 - 0.2, 0.0, 1.0);
+  vec2 s = (uv * 2.0 - 1.0 - uHoleAt) * vec2(uAsp, 1.0); float R = length(s);
+  vec3 P = at * 0.62 + vec3(0.0, uTime * 0.006, 0.0), Q = vec3(s * vec2(0.8, 2.2), uTime * 0.03);
+  vec3 W = texture(uN, P * 0.7 + 0.3).rag - 0.5; P += W * 0.16;
+  float n1 = texture(uN, P).r * 0.50 + texture(uN, P * 2.3 + 0.2).a * 0.28 + texture(uN, P * 5.3 + 0.5).r * 0.22;
+  float n2 = mix(0.5, texture(uN, Q).r * 0.6 + texture(uN, Q * 2.7).a * 0.4, 0.6);
+  // Where the coordinates jump from pixel to pixel there is no one flow to follow.
+  one *= smoothstep(0.075, 0.018, length(fwidth(at)));
+  float n = mix(n2, n1, one), th = 1.0 - abs(2.0 * texture(uN, P * 1.6 + 0.7).a - 1.0); // threads
+  th = mix(0.5, th * th, one);
+  float gr = uGrain * mix(0.35, 1.0, smoothstep(0.08, 1.2, g.a)); // thin gas is smooth
+  float dens = g.a * exp2((n - 0.5) * 5.2 * gr + (th - 0.4) * 1.3 * gr);
+  dens = max(dens - 0.10 * smoothstep(1.2, 0.0, g.a) * (1.0 - n), 0.0); // frayed at the edges
+  // The hole's side of a thick cloud is lit; the far side lies in its shade.
+  vec2 to = -s / max(R, 1e-3) / vec2(uAsp, 1.0) * 0.5; float ahead = texture(uG0, uv + to * 0.018).a + texture(uG0, uv + to * 0.045).a;
+  float shade = mix(0.42, 1.35, exp(-ahead * 0.16)), a = 1.0 - exp(-dens * 0.95);
+  // Thick gas shows its surface, thin gas shows all of its light.
+  float core = smoothstep(0.4, 5.0, g.a); // hot where it is thick, dull red where it thins out
+  vec3 col = mix(c * c * vec3(1.0, 0.75, 0.6), c, 0.35 + 0.65 * core) * a * mix(1.0, shade, 0.6) * (0.30 + 1.10 * n + 0.75 * th * th);
+  col *= 0.75 + 1.1 * core * dot(c, vec3(0.33));
+  o = vec4(max(col, 0.0), a * 0.94);
+}`;
+
+// A plain square, for light drawn round a point.
+const SPOT_VS = /* glsl */ `#version 300 es
+precision highp float;
+uniform vec2 uAt; uniform float uRad, uAsp; out vec2 vQ;
+void main() { vQ = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; gl_Position = vec4((uAt + vQ * uRad) / vec2(uAsp, 1.0), 0.0, 1.0); }`;
 
 // Screen-space light: the flash and shell of an impact.
 const FLASH_FS = /* glsl */ `#version 300 es
@@ -282,7 +296,7 @@ float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 void main() {
   float d = length(vQ); vec2 u = vQ / max(d, 1e-4); // noise on the circle, so nothing joins at a seam
   float fade = smoothstep(1.0, 0.45, d);
-  float ray = 0.35 + 1.5 * n2(u * 4.0 + 40.0 + uTime * 0.05) * n2(u * 13.0 + 90.0 - uTime * 0.12) + 0.5 * pow(n2(u * 31.0 + uTime * 0.2), 3.0);
+  float ray = 0.7 + 0.8 * n2(u * 4.0 + 40.0 + uTime * 0.05) * n2(u * 13.0 + 90.0 - uTime * 0.12) + 0.5 * pow(n2(u * 31.0 + uTime * 0.2), 3.0);
   vec3 c = mix(uGlow, vec3(1.0), 0.45) * uCore * (0.010 / (0.0012 + d * d) * (0.5 + 0.5 * ray) * 0.18);
   if (uShellA > 0.0) {
     // A shell of thrown-off gas: soft, thicker in places, brightest at its rim.
@@ -306,7 +320,7 @@ uniform vec4 uWave;     // centre, radius of the front, strength
 out vec4 o;
 void main() {
   vec2 p = (gl_FragCoord.xy / uSize * 2.0 - 1.0) * vec2(uAsp, 1.0), q = p;
-  float lit = 1.0; vec3 add = vec3(0.0);
+  float lit = 1.0; vec3 add = vec3(0.0); vec3 over = vec3(0.0); float cover = 0.0;
   if (uWave.w > 0.0) {
     vec2 d = p - uWave.xy; float r = length(d), s = uWave.z - r;
     float a = 2.0 * atan(d.y, d.x);
@@ -317,23 +331,41 @@ void main() {
     vec4 h = uHole[i]; if (h.z <= 0.0) continue;
     vec2 d = q - h.xy; float r = max(length(d), 1e-4), e = h.z * 1.9;
     lit *= smoothstep(h.z * 0.98, h.z * 1.03 + 1.5 / uSize.y, r);
-    add += vec3(1.0, 0.66, 0.36) * h.w * (exp(-pow((r - h.z * 1.07) / (h.z * 0.035 + 1.0 / uSize.y), 2.0)) * 0.5 + exp(-max(r - h.z, 0.0) / (h.z * 0.5)) * 0.05 * smoothstep(h.z, h.z * 1.06, r));
+    // The thin ring of light that has circled it, and its own small disk. Light
+    // bends on its way to us: to first order a ray that passes at b crosses
+    // the disk at 1/r = sin a / b + (1 - cos a)^2 / 2b^2, a being the angle there.
+    add += vec3(1.0, 0.62, 0.32) * h.w * 0.30 * exp(-pow((r - h.z * 1.03) / (h.z * 0.022 + 1.2 / uSize.y), 2.0));
+    float b = r / h.z * 2.6; vec2 e2 = d / r; const vec3 N = vec3(0.30, 0.93, 0.21);
+    float a = atan(N.z, -dot(e2, N.xy)), ca = 1.0 - cos(a), rd = 1.0 / max(sin(a) / b + ca * ca / (2.0 * b * b), 1e-3);
+    if (rd > 2.4 && rd < 9.0 && (b > 2.6 || a < 1.5708)) {
+      vec2 ma = normalize(vec2(N.y, -N.x)); float sd = dot(e2, ma) * min(1.0, r / h.z), dop = pow(1.0 / (1.0 + 0.42 * sd), 3.0);
+      float bands = 0.70 + 0.20 * sin(rd * 5.0 + sin(rd * 2.3) * 2.0 + sd) + 0.10 * sin(rd * 13.0), f = smoothstep(2.5, 3.4, rd) * pow(smoothstep(8.5, 3.2, rd), 1.7);
+      over = mix(vec3(0.95, 0.27, 0.05), vec3(1.0, 0.66, 0.34), smoothstep(5.0, 2.8, rd)) * 0.42 * f * bands * dop * h.w; cover = f * 0.8 * h.w;
+    }
     q -= d / r * (e * e / r) * smoothstep(h.z * 14.0, h.z * 5.0, r);
   }
-  o = vec4(texture(uSrc, (q / vec2(uAsp, 1.0)) * 0.5 + 0.5).rgb * lit + add, 1.0);
+  o = vec4((texture(uSrc, (q / vec2(uAsp, 1.0)) * 0.5 + 0.5).rgb * lit + add) * (1.0 - cover) + over, 1.0);
 }`;
 
 export function createFeed(gl, isMobile) {
-  const link = (vs, fs, varyings) => {
-    const p = gl.createProgram();
+  // Compiling is slow, and asking how it went waits for it. So a program is
+  // started, left to the browser's own threads, and only picked up once done
+  // (or when it is needed).
+  const par = gl.getExtension('KHR_parallel_shader_compile');
+  const start = (vs, fs, varyings) => {
+    const p = gl.createProgram(), sh = [];
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
       const s = gl.createShader(type);
-      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('feed shader: ' + gl.getShaderInfoLog(s));
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); sh.push(s);
     }
     if (varyings) gl.transformFeedbackVaryings(p, varyings, gl.INTERLEAVED_ATTRIBS);
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('feed link: ' + gl.getProgramInfoLog(p));
+    return { p, sh };
+  };
+  const done = (h) => !par || gl.getProgramParameter(h.p, par.COMPLETION_STATUS_KHR);
+  const finish = ({ p, sh }) => {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('feed shader: ' + (sh.map((s) => gl.getShaderInfoLog(s)).join('') || gl.getProgramInfoLog(p)));
+    for (const s of sh) gl.deleteShader(s);
     const u = {};
     for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
       const { name } = gl.getActiveUniform(p, i);
@@ -341,84 +373,143 @@ export function createFeed(gl, isMobile) {
     }
     return { p, u };
   };
-  // Compiled the first time something is thrown in, so opening the page is no slower.
-  let P = null;
-  const programs = () => P || (P = {
-    step: link(STEP_VS, NULL_FS, ['oP', 'oV']), gas: link(GAS_VS, GAS_FS), body: link(BODY_VS, BODY_FS),
-    flash: link(BODY_VS, FLASH_FS), warp: link(TRI_VS, WARP_FS),
-  });
+  // Compiled the first time something is thrown in, or while the page is idle.
+  const SRC = {
+    step: [STEP_VS, NULL_FS, ['oP', 'oV']], gas: [GAS_VS, GAS_FS], body: [BODY_VS, BODY_FS], rock: [ROCK_VS(LENS, HASH), ROCK_FS],
+    pour: [POUR_VS, POUR_FS], shade: [TRI_VS, SHADE_FS], flash: [SPOT_VS, FLASH_FS], stream: [STREAM_VS(LENS), STREAM_FS], warp: [TRI_VS, WARP_FS],
+  };
+  const P = {}, order = Object.keys(SRC), bodies = createBodies(gl, isMobile, { start, done, finish }), streams = createStreams(gl, isMobile);
+  const H = {};
+  const programs = () => { for (const k of order) H[k] ||= start(...SRC[k]); for (const k of order) P[k] ||= finish(H[k]); bodies.noise(); };
 
-  const MAX = isMobile ? 9000 : 26000;
+  const MAX = isMobile ? 9000 : 26000;   // loose gas, at most (typed words use all of it)
+  const GAS = isMobile ? 4200 : 11000;   // for a body
+  const ROCKS = isMobile ? 220 : 520;    // pieces of rock: the first slots of a pool
+  const SPARKS = isMobile ? 900 : 2600;  // of the gas, how many also show as bright threads
   function makePool() {
-    const st = [gl.createBuffer(), gl.createBuffer()], fixed = gl.createBuffer();
-    for (const b of st) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, MAX * 32, gl.DYNAMIC_COPY); }
-    gl.bindBuffer(gl.ARRAY_BUFFER, fixed); gl.bufferData(gl.ARRAY_BUFFER, MAX * 32, gl.DYNAMIC_DRAW);
-    const vao = (b, div) => {
+    const st = [gl.createBuffer(), gl.createBuffer()], fixed = gl.createBuffer(), N = MAX + ROCKS;
+    for (const b of st) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, N * 32, gl.DYNAMIC_COPY); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, fixed); gl.bufferData(gl.ARRAY_BUFFER, N * 32, gl.DYNAMIC_DRAW);
+    const vao = (b, div, from = 0) => {
       const v = gl.createVertexArray(); gl.bindVertexArray(v);
       [[b, 0, 0], [b, 1, 16], [fixed, 2, 0], [fixed, 3, 16]].forEach(([buf, loc, off]) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc);
-        gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 32, off); gl.vertexAttribDivisor(loc, div);
+        gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 32, off + from * 32); gl.vertexAttribDivisor(loc, div);
       });
       gl.bindVertexArray(null); return v;
     };
-    const pool = { st, fixed, step: st.map((b) => vao(b, 0)), show: st.map((b) => vao(b, 1)), i: 0, n: 0, body: null, t: 0, life: 14 };
+    const pool = { st, fixed, step: st.map((b) => vao(b, 0)), show: st.map((b) => vao(b, 1, ROCKS)), rock: st.map((b) => vao(b, 1)), i: 0, n: 0, body: null, t: 0, life: 14 };
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     return pool;
   }
   let pools = null, next = 0;
-  // make(i) -> { x, v, st, o, rel, c }
-  function fill(n, make, body, opt) {
+  const empty = (p) => { p.n = 0; p.body = null; if (p.stream) { streams.drop(p.stream); p.stream = null; } };
+  // make(i) -> { x, v, st, o, rel, c }. rocks: the same, with a radius R and heat.
+  function fill(n, make, body, opt, rocks = []) {
     pools ||= [makePool(), makePool(), makePool()];
-    const pool = pools[next]; next = (next + 1) % pools.length;
+    const pool = pools[next]; next = (next + 1) % pools.length; empty(pool);
     n = Math.min(MAX, n);
-    const a = new Float32Array(n * 8), b = new Float32Array(n * 8);
-    for (let i = 0; i < n; i++) {
-      const q = make(i), x = q.x || [0, 0, 0], v = q.v || [0, 0, 0], o = q.o || [0, 0, 0], c = q.c;
+    const N = n + ROCKS, a = new Float32Array(N * 8), b = new Float32Array(N * 8), O = [0, 0, 0];
+    for (let i = 0; i < N; i++) {
+      const rock = i < ROCKS, q = rock ? rocks[i] : make(i - ROCKS);
+      if (!q) { a[i * 8 + 3] = -1; continue; }
+      const x = q.x || O, v = q.v || O, o = q.o || O, c = rock ? [q.R, q.heat ?? 0.6, 0] : q.c;
       a.set([x[0], x[1], x[2], 0, v[0], v[1], v[2], q.st || 0], i * 8);
       b.set([o[0], o[1], o[2], q.rel ?? 0, c[0], c[1], c[2], Math.random()], i * 8);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, pool.st[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, a);
     gl.bindBuffer(gl.ARRAY_BUFFER, pool.fixed); gl.bufferSubData(gl.ARRAY_BUFFER, 0, b);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    Object.assign(pool, { i: 0, n, body, t: 0, life: 14, show: pool.show, size: 0.05, gain: 1, jet: 0, len: 0.5, visible: 0, well: null }, opt);
+    Object.assign(pool, { i: 0, n, rocks: Math.min(ROCKS, rocks.length), body, t: 0, life: 16, size: 0.05, gain: 1, len: 0.5, visible: 0, well: null, soft: 0,
+      pour: 0, R: 1, hot: 0, key: 1, mass: 1, sparks: n, sparkSize: 0, torn: undefined, gone: 0, tide: 0, pull: 1 }, opt);
     return pool;
   }
 
   const S = { flare: 0, busy: 0, shake: 0, eaten: [], last: '' };
   let clash = null, wave = null, flashes = [], rate = 8, cam = null, time = 0;
 
+  // The angle at which the hole's shadow ends.
+  const edge = () => { const r0 = len(cam.pos); return Math.asin(Math.min(1, (2.6 * Math.sqrt(Math.max(1 - 1 / r0, 0))) / r0)); };
   // Where the camera sees a point: same maths as in the shader above.
   function see(x) {
     const r0 = len(cam.pos), h = mul(cam.pos, -1 / r0), d = norm(add(x, cam.pos, -1));
     const c = Math.min(1, Math.max(-1, dot(d, h))), b = Math.acos(c), e = norm(add(d, h, -c));
     const behind = Math.max(dot(x, h), 0);
     let th = 0.5 * (b + Math.sqrt(b * b + (8 * behind) / (r0 * (r0 + behind))));
+    th = (th ** 4 + (edge() * smooth(-1, 1.6, dot(x, h))) ** 4) ** 0.25;
     th = 2 * Math.atan(cam.ab * Math.tan(Math.min(th, 3) / 2));
     const s = add(mul(h, Math.cos(th)), e, Math.sin(th)), z = dot(s, cam.f);
     return { x: dot(s, cam.right) / (z * cam.tanHalf), y: dot(s, cam.up) / (z * cam.tanHalf), z, D: len(add(x, cam.pos, -1)) };
   }
-  // A point fw of the way to the hole's distance, at (x, y) in the frame (-1..1).
-  const spot = (fw, x, y) => { const D = len(cam.pos) * fw, h = D * cam.tanHalf; return add(add(add(cam.pos, cam.f, D), cam.right, x * h * cam.aspect), cam.up, y * h); };
+  // Close in, the camera steps back to watch and faces the hole (see main.js).
+  // Things are placed by where it will be then, not by where it is now.
+  const stand = () => mul(cam.pos, Math.max(1, 30 / len(cam.pos)));
+  const facing = () => { const f = norm(mul(cam.pos, -1)), right = norm(cross(f, [0, 1, 0])); return { f, right, up: cross(right, f) }; };
+  // A point fw of the way to the hole's distance; x, y: from the hole, in half-frames.
+  const spot = (fw, x, y) => { const v = facing(), at = stand(), D = len(at); fw = Math.min(fw, 1 - 12 / D); const h = D * fw * cam.far; return add(add(mul(at, 1 - fw), v.right, x * h * cam.aspect), v.up, y * h); };
 
-  // A course that starts at x, swings round the hole with the disk and ends in
-  // it. h is the angular momentum per mass: under 2 it goes straight in.
-  function course(x, h) {
-    const r = len(x), rh = mul(x, 1 / r);
-    let t = [x[2], 0, -x[0]]; t = norm(add(t, rh, -dot(t, rh))); // the way the disk turns
-    const vt = h / r, vr = -Math.sqrt(Math.max(1 / r - vt * vt, 0.002));
-    return add(mul(rh, vr), t, vt);
+  // A course for whatever is thrown in: it falls from far away,
+  // swings round close in, and the plane it does so in is turned towards us as
+  // far as its start allows, so the stream it leaves can be seen going round.
+  // h: angular momentum per mass; under 2 it goes straight in.
+  function swing(x, h) {
+    const r = len(x), rh = mul(x, 1 / r); let n = norm(add(mul(cam.pos, 1 / len(cam.pos)), [0, 1, 0], 0.55)); // with the disk's turning
+    n = norm(add(n, rh, -dot(n, rh)));
+    const vt = h / r;
+    return add(mul(rh, -Math.sqrt(Math.max(1 / r - vt * vt * (1 - 1 / r) - 0.020, 0.002))), cross(n, rh), vt);
   }
-  const pace = (r) => ((2 / 3) * r ** 1.5) / 4.6; // proper time per second: about five seconds down
+  // Proper time per second. Near the hole everything happens a thousand times
+  // faster than far out, so the clock slows as the body closes in: the long
+  // approach, the shredding and the last orbits each get time to be seen.
+  const pace = (r) => Math.min(34, Math.max(3.4, 0.60 * r ** 1.15));
+  const sweep = (r) => Math.min(24, 6 + 0.155 * r ** 1.5); // for a stream: fast enough to see it whip round
+
+  // A body turns: from its own frame to the world's (the inverse of spin() in
+  // the shader), as the columns of a matrix.
+  const LEAN = 0.38;
+  function unspin(v, a) {
+    const c = Math.cos(a), s = Math.sin(a), k = Math.cos(LEAN), n = Math.sin(LEAN), x = c * v[0] + s * v[2], z = -s * v[0] + c * v[2];
+    return [k * x + n * v[1], -n * x + k * v[1], z];
+  }
+  const turning = (a) => [...unspin([1, 0, 0], a), ...unspin([0, 1, 0], a), ...unspin([0, 0, 1], a)];
+  const SPIN = { 0: 0.10, 6: 0.035, 1: 0.13, 2: 0.17, 3: 0, 4: 0.35, 5: 0 };
+
+  // Colour of the gas at a place in the body: a gas giant's is laid out in
+  // bands, a planet is dust above and molten rock below.
+  function gasOf(B, o) {
+    const q = Math.hypot(...o), t = rand(1.12, 0.86);
+    if (B.kind === 2) { const b = 0.5 + 0.5 * Math.sin(o[1] * 14.7 + 0.4); return mul([0.40 + 0.40 * b, 0.21 + 0.47 * b, 0.11 + 0.44 * b], t); }
+    if (B.kind === 1 && q < 0.80 && Math.random() < 0.30) return mul([2.7, 0.75, 0.13], t * (1.2 - 0.5 * q));
+    if (B.kind === 0 || B.kind === 6) return [B.gas[0] * t, B.gas[1] * t * rand(1.08, 0.86), B.gas[2] * t * rand(1.15, 0.7)];
+    return mul(B.gas, t);
+  }
+  // The pieces of a rocky body: its plates, and the rubble between them.
+  function piecesOf(B, R, rel) {
+    if (!B.rock) return [];
+    const out = [];
+    if (B.kind === 1) plateSeeds.forEach((d, i) => out.push({ o: mul(d, R * 0.93), rel: rel[i], R: R * (0.05 + 0.13 * Math.random() ** 1.6), heat: rand(1.0, 0.35) }));
+    const n = B.kind === 1 ? ROCKS : ROCKS >> 1;
+    while (out.length < n) {
+      const i = (Math.random() * PLATES) | 0, deep = Math.random() < 0.35, d = norm(add(plateSeeds[i], ballPoint(), 0.22)), t = Math.random();
+      out.push({ o: mul(d, R * (deep ? rand(0.85, 0.3) : rand(0.99, 0.88))), rel: Math.min(1, Math.max(0, deep ? rand(0.35) : rel[i] + rand(0.04, -0.06))),
+        R: R * (B.kind === 1 ? 0.013 + 0.055 * t ** 3 : 0.05 + 0.25 * t ** 3), heat: Math.random() < (deep ? 0.6 : 0.2) ? rand(1.2, 0.7) : rand(0.4) * (B.kind === 1 ? 1 : 0) });
+    }
+    return out;
+  }
 
   function launch(type, x, opt = {}) {
-    const B = BODIES[type], D = len(add(x, cam.pos, -1)), R = B.size * D * (opt.scale || 1) * cam.big;
-    rate = pace(len(x));
-    const body = { type, B, x, v: course(x, opt.h ?? (B.kind === 5 ? 1.9 : B.compact ? 1.98 : 2.12)), R, age: 0, seed: Math.random(), melt: opt.melt || 0, min: 99, done: false };
-    fill(type === 'hole' ? 0 : MAX, () => {
-      const o = ballPoint(), q = Math.hypot(...o), t = rand(1.15, 0.8);
-      return { x, o: mul(o, R), rel: Math.min(1, 0.25 + 0.75 * q * q * rand(1, 0.85)), c: mul(opt.gas || B.gas, t) };
-    }, body, { size: 0.05 * Math.sqrt(R / 1.2) * (isMobile ? 1.5 : 1), gain: 0.20 * (isMobile ? 1.7 : 1) * (B.compact ? 1.5 : 1), jet: B.power > 0.9 ? 0.16 : 0.05, len: 0.9 });
-    S.busy = Math.max(S.busy, 12.5);
+    const B = BODIES[type], D = len(add(x, stand(), -1)), R = B.size * D * (opt.scale || 1) * cam.big;
+    if (type !== 'hole') bodies.surface(type);
+    const rel = plateSeeds.map(() => 0.18 + 0.80 * Math.random());
+    const body = { type, B, x, v: swing(x, B.compact ? 1.93 : 2.34), quick: !B.stream, R, age: 0, seed: Math.random(), melt: opt.melt || 0, min: 99, done: false, spin: rand(6.28), rel, gone: new Float32Array(PLATES * 4) };
+    const n = 0;
+    const pool = fill(n, () => {
+      const o = ballPoint(), q = Math.hypot(...o);
+      return { x, o: mul(o, R), rel: Math.min(1, 0.12 + 0.80 * q ** 3 * rand(1, 0.8) + rand(0.08)), c: opt.gas || gasOf(B, o) };
+    }, body, { size: R * (isMobile ? 0.34 : 0.29) * (B.kind === 4 ? 3.2 : 1), gain: 0.040 * (isMobile ? 1.7 : 1) * (B.compact ? 1.5 : 1) * (B.hot > 0.3 ? 1 : 0.35), len: 1.0, soft: B.kind === 4 ? 0.01 : B.soft,
+      pour: 1, R: R * (B.kind === 4 ? 3 : 1), hot: B.hot, mass: (B.kind === 1 ? 20 : B.kind === 4 ? 4 : 13) / Math.max(n, 1), sparks: B.kind === 1 || B.kind === 4 ? SPARKS >> 2 : SPARKS, sparkSize: 0.013 * Math.sqrt(R / 1.2) * (isMobile ? 1.5 : 1) }, B.kind === 1 ? piecesOf(B, R, rel) : []);
+    if (B.stream) body.str = pool.stream = streams.make(R, { ...B.stream, rt: Math.min(B.stream.rt, 0.72 * len(x)) });
+    S.busy = Math.max(S.busy, 18); return pool;
   }
 
   // Letters, sampled from the page's own display face; emoji keep their colours.
@@ -437,39 +528,41 @@ export function createFeed(gl, isMobile) {
     if (!cam) return;
     programs();
     const L = letters(text); if (!L.ink.length) return;
-    const x = spot(0.36, 0, 0.42), D = len(add(x, cam.pos, -1)), half = D * cam.tanHalf;
+    const big = cam.aspect > 0.9, x = big ? spot(0.66, 0.42, 0.24) : spot(0.72, 0.08, -0.66), D = len(add(x, stand(), -1)), half = D * cam.far;
     // Fit the width: long lines get smaller letters.
-    const wide = Math.min(half * cam.aspect * 1.25, (half * 0.42 * L.w) / 120), k = wide / L.w;
-    rate = pace(len(x)) * 0.9;
-    const body = { type: 'word', x, v: course(x, 2.05), R: wide / 2, age: 0, seed: 0, melt: 0, min: 99, done: false };
+    const wide = Math.min(half * cam.aspect * (big ? 0.85 : 1.25), (half * 0.30 * L.w) / 120), k = wide / L.w;
+    const view = facing(), body = { type: 'word', x, v: swing(x, 2.36), quick: true, R: wide / 2, age: 0, seed: 0, melt: 0, min: 99, done: false };
     const c0 = [1.0, 0.80, 0.56];
     fill(MAX, () => {
       const i = L.ink[(Math.random() * L.ink.length) | 0], px = (i % L.w) + Math.random() - L.w / 2, py = L.h / 2 - ((i / L.w) | 0) - Math.random();
       const r = L.d[i * 4] / 255, gg = L.d[i * 4 + 1] / 255, b = L.d[i * 4 + 2] / 255, white = r > 0.97 && gg > 0.97 && b > 0.97;
-      const o = add(add(mul(cam.right, px * k), cam.up, py * k), cam.f, rand(1, -1) * 2.5 * k);
+      const o = add(add(mul(view.right, px * k), view.up, py * k), view.f, rand(1, -1) * 2.5 * k);
       return { x, o, rel: rand(1), c: white ? mul(c0, rand(1.15, 0.8)) : [r * r, gg * gg, b * b] };
-    }, body, { size: 1.5 * k * (isMobile ? 1.6 : 1), gain: 0.30 * (isMobile ? 1.8 : 1), jet: 0.06, len: 0.8, visible: 1, soft: 12.5 });
+    }, body, { sparkSize: 1.5 * k * (isMobile ? 1.6 : 1), gain: 0.13 * (isMobile ? 1.8 : 1), len: 0.8, visible: 1, soft: 12.5,
+      pour: 1, size: 4.2 * k, R: 40 * k, hot: 0.9, mass: (3 * 2.8 * L.ink.length) / (Math.min(MAX, GAS * 1.4) * 1600) });
     S.last = text; S.eaten.push(text);
-    S.busy = Math.max(S.busy, 12);
+    S.busy = Math.max(S.busy, 15);
   };
   S.throwIn = (type) => {
     if (!cam) return;
     programs();
-    launch(type, spot(0.40, 0.55, 0.45));
+    const wide = cam.aspect > 0.9; // on a tall screen the room is below
+    launch(type, wide ? spot(0.72, 0.62, 0.20) : spot(0.78, 0.42, -0.71), { scale: 0.60 });
     S.eaten.push(BODIES[type].name);
   };
   S.collide = (a, b) => {
     if (!cam) return;
     programs();
-    const A = BODIES[a], B = BODIES[b], x = spot(0.42, 0, 0.40), D = len(add(x, cam.pos, -1));
-    const Ra = A.size * D * cam.big, Rb = B.size * D * cam.big, ma = Ra ** (A.compact ? 1 : 2) * (A.compact ? 30 : 1), mb = Rb ** (B.compact ? 1 : 2) * (B.compact ? 30 : 1);
+    const A = BODIES[a], B = BODIES[b], wide = cam.aspect > 0.9, x = wide ? spot(0.64, 0.36, 0.26) : spot(0.70, 0.16, -0.63), D = len(add(x, stand(), -1)), k = 0.80 * D * cam.big;
+    const Ra = A.size * k, Rb = B.size * k, ma = Ra ** (A.compact ? 1 : 2) * (A.compact ? 30 : 1), mb = Rb ** (B.compact ? 1 : 2) * (B.compact ? 30 : 1);
     // Two compact bodies spiral together, faster and faster, as they lose
     // energy to gravitational waves: separation ∝ (time left)^¼.
     const spiral = A.compact && B.compact;
-    clash = { a, b, A, B, Ra, Rb, x, D, t: 0, T: spiral ? 5.2 : 2.9, spiral, fa: Math.min(0.75, Math.max(0.25, mb / (ma + mb))), ph: rand(6.28), s0: D * Math.min(0.3, cam.tanHalf * cam.aspect * 0.62), seeds: [Math.random(), Math.random()], touch: spiral ? (Ra + Rb) * 0.75 : (Ra + Rb) * 0.86,
-      e1: norm(add(cam.right, cam.f, 0.25)), e2: norm(add(cam.up, cam.f, spiral ? 1.3 : 0.5)) };
+    clash = { a, b, A, B, Ra, Rb, x, D, t: 0, T: spiral ? 5.2 : 2.9, spiral, fa: Math.min(0.75, Math.max(0.25, mb / (ma + mb))), ph: rand(6.28), s0: D * Math.min(0.3, cam.far * cam.aspect * 0.62), seeds: [Math.random(), Math.random()], touch: spiral ? (Ra + Rb) * 0.75 : (Ra + Rb) * 0.86,
+      e1: norm(add(facing().right, facing().f, 0.25)), e2: norm(add(facing().up, facing().f, spiral ? 1.3 : 0.5)) };
     S.eaten.push(A.name + ' + ' + B.name);
-    S.busy = Math.max(S.busy, clash.T + 12);
+    S.busy = Math.max(S.busy, clash.T + 15);
+    for (const t of [a, b]) if (t !== 'hole') bodies.surface(t);
   };
 
   function impact(c) {
@@ -481,26 +574,38 @@ export function createFeed(gl, isMobile) {
       const kilo = A.compact && B.compact;
       const src = [[A, pa, Ra], [B, pb, Rb]].filter(([q]) => q.kind !== 5);
       const speed = 0.05 + 0.16 * power;
-      fill(MAX, (i) => {
-        const [q, p, r] = src[i % src.length], o = ballPoint(), dir = norm(add(o, ax, rand(0.5, -0.5)));
+      const spray = (o, r, p) => {
+        const dir = norm(add(o, ax, rand(0.5, -0.5)));
         // Most sprays out sideways from the contact, some swirls round what is left.
         const ring = Math.random() < 0.45, out = Math.pow(Math.random(), 1.6) * speed * (ring ? 0.5 : 1.7);
         let v = mul(dir, out); const ac = dot(v, ax); v = add(v, ax, -0.55 * ac);
-        const rel = add(p, x, -1), pt = add(p, o, r);
+        const pt = add(p, o, r);
         v = add(v, norm(cross(cam.f, add(pt, x, -1))), (ring ? 0.12 : 0.04) * (0.5 + power));
-        if (kilo) v = mul(v, 1.8);
-        const t = Math.random(), blue = kilo && t < 0.4;
-        return { x: pt, v, st: 1, c: blue ? [0.45, 0.65, 1] : kilo ? [1, 0.3, 0.12] : mul([q.gas[0], q.gas[1] * rand(1, 0.6), q.gas[2] * rand(1, 0.4)], rand(1.3, 0.8)) };
-      }, null, { size: 0.030 * Math.sqrt(R / 1.2 + 0.2) * (isMobile ? 1.5 : 1), gain: 0.55 * (isMobile ? 1.7 : 1), jet: 0.05, len: 0.7, life: 11, well: { m: 0.02 + 0.05 * R } });
+        return { x: pt, v: kilo ? mul(v, 1.8) : v, st: 1 };
+      };
+      const rocks = [];
+      for (const [q, p, r] of src) if (q.rock && !A.T && !B.T) for (const c of piecesOf(q, r, plateSeeds.map(() => 0))) if (rocks.length < ROCKS) rocks.push({ ...c, ...spray(mul(c.o, 1 / r), r, p), o: c.o, heat: c.heat + 0.5 });
+      // A neutron star brings next to no gas: nearly all of it is the other's.
+      const few = src.length > 1 && A.compact !== B.compact ? src.findIndex(([q]) => q.compact) : -1;
+      const n = Math.round(GAS * 1.4), hot = Math.max(...src.map(([q]) => q.hot), 0.5);
+      fill(n, (i) => {
+        const [q, p, r] = src[few >= 0 ? (i % 12 ? 1 - few : few) : i % src.length], o = ballPoint(), t = Math.random(), blue = kilo && t < 0.4, g = gasOf(q, o);
+        // Struck, even cold gas glows.
+        const c = blue ? [0.45, 0.65, 1] : kilo ? [1, 0.3, 0.12] : q.hot > 0.3 ? g : [Math.max(g[0], 0.55) * 1.25, g[1] * rand(0.95, 0.6), g[2] * rand(0.7, 0.35)];
+        return { ...spray(o, r, p), o: mul(o, r), c };
+      }, null, { size: R * (isMobile ? 0.30 : 0.23), sparkSize: 0.013 * Math.sqrt(R / 1.2 + 0.2) * (isMobile ? 1.5 : 1), gain: 0.22 * (isMobile ? 1.7 : 1), len: 0.8, life: 8.5, well: { m: 0.02 + 0.05 * R },
+        pour: 1, R, hot, mass: 22 / n, sparks: SPARKS }, rocks);
       flashes.push({ x, t: 0, power, glow: kilo ? [0.55, 0.7, 1] : A.power > B.power ? A.glow : B.glow, size: D * (0.5 + 0.25 * power), solid: !A.compact && !B.compact });
     }
     if (c.spiral || both) { wave = { x, t: 0, amp: both ? 0.075 : 0.045 }; S.shake = 1; } else S.shake = 0.45 * power;
-    launch(kept, x, { melt: kept === 'hole' ? 0 : 1, scale: kept === 'hole' ? 1.25 : 1.15, h: kept === 'hole' ? 1.9 : 2.05 });
+    launch(kept, x, { melt: kept === 'hole' ? 0 : 1, scale: kept === 'hole' ? 1.0 : 0.72 });
     // Hang for a moment before falling.
     const body = pools[(next + pools.length - 1) % pools.length].body;
     body.hold = 1.4;
   }
 
+  S.pools = () => pools;
+  S.probe = () => { const p = (pools || []).find((q) => q.stream); if (!p) return ''; const s = p.stream; return `r ${len(p.body.x).toFixed(1)} rate ${rate.toFixed(1)} fed ${(s.got || 0).toFixed(2)} flare ${S.flare.toFixed(2)}`; };
   S.update = (dt, c, t) => {
     cam = c; time = t;
     S.busy = Math.max(0, S.busy - dt); S.shake = Math.max(0, S.shake - dt * 1.1);
@@ -520,17 +625,21 @@ export function createFeed(gl, isMobile) {
     for (const q of flashes) q.t += dt;
     flashes = flashes.filter((q) => q.t < 6);
     if (wave && (wave.t += dt) > 3.2) wave = null;
+    { // The clock follows the newest body; once it is gone, the disk's own pace.
+      const lead = (pools || []).map((p) => p.body).filter((b) => b).sort((a, b) => a.age - b.age)[0];
+      if (lead && !cam.white) { const q = lead.str, want = lead.quick ? Math.min(13, sweep(len(lead.x))) : q ? (q.free ? Math.max(sweep(len(lead.x)), Math.min(13, 8 + q.age * 0.8)) : sweep(len(lead.x))) : lead.done ? 5 : pace(len(lead.x)); rate = lead.age < 0.05 ? want : rate + (want - rate) * (1 - Math.exp(-dt * 2.5)); }
+    }
     for (const p of pools || []) {
       if (!p.n && !p.body) continue;
       p.t += dt;
-      if (p.t > p.life + 3) { p.n = 0; p.body = null; continue; }
+      if (p.t > p.life + 3) { empty(p); continue; }
       S.active = true;
       const b = p.body;
-      p.sim = dt * rate;
+      p.sim = dt * rate; if (p.torn >= 0) p.torn += dt;
       if (!b) continue;
-      b.age += dt;
-      if (b.hold > 0) { b.hold -= dt; p.sim = 0; continue; }
-      if (b.done) continue;
+      b.age += dt; b.spin += dt * (SPIN[b.B?.kind] ?? 0);
+      if (b.hold > 0) { b.hold -= dt; p.sim = 0; if (p.stream) streams.step(p.stream, b, 0, dt, true); continue; }
+      if (b.done) { p.gone = (p.gone || 0) + dt; if (p.stream) { streams.step(p.stream, b, p.sim, dt); S.flare = Math.min(1.6, S.flare + p.stream.fed * 3.2 * b.B.power); } continue; }
       // The body's own path, in small steps.
       const N = 12, h = p.sim / N;
       for (let i = 0; i < N; i++) {
@@ -539,8 +648,9 @@ export function createFeed(gl, isMobile) {
         if (dot(b.x, b.x) < 1.21) { b.done = true; break; }
       }
       const r = len(b.x); b.min = Math.min(b.min, r);
+      if (p.stream) { streams.step(p.stream, b, p.sim, dt); S.flare = Math.min(1.6, S.flare + p.stream.fed * 3.2 * b.B.power); }
       const pw = b.B ? b.B.power : 0.35;
-      if (b.min < 4 && !b.fed) { b.fed = 1; }
+      if (b.min < 4 && !b.fed && !p.stream) { b.fed = 1; }
       if (b.fed && b.fed < 2) { S.flare = Math.min(1.6, S.flare + dt * 1.3 * pw); b.fed += dt; }
       if (b.done && b.type === 'hole') { wave = { x: [0, 0, 0], t: 0, amp: 0.06 }; S.shake = 1; S.flare = 1.3; }
     }
@@ -550,22 +660,62 @@ export function createFeed(gl, isMobile) {
     gl.uniform3fv(u.uC, cam.pos); gl.uniform3fv(u.uR, cam.right); gl.uniform3fv(u.uU, cam.up); gl.uniform3fv(u.uF, cam.f);
     gl.uniform1f(u.uTan, cam.tanHalf); gl.uniform1f(u.uAsp, cam.aspect); gl.uniform1f(u.uAb, cam.ab);
   };
-  let copy = null;
+  let copy = null, pot = null;
   const holes = [];
+  function bind(loc, unit, kind, tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.uniform1i(loc, unit); }
+  // The disk is what lights a body, so its colour is warm and it is brighter
+  // close in. Straight from behind would leave us only a thin crescent: far out
+  // the light is swung round a little to show the face.
+  function lightOn(x) {
+    const r = len(x), k = smooth(5, 24, r), s = see(x), o = see([0, 0, 0]);
+    let d = add(add(mul(x, -1 / r), cam.f, -1.05 * k), cam.right, (o.x < s.x ? -0.35 : 0.35) * k);
+    d = norm(add(d, cam.up, 0.30 * k));
+    return { d, c: mul([1.0, 0.78, 0.56], 1.25 + 1.5 * smooth(16, 4, r)) };
+  }
   function drawBody(type, B, x, R, o) {
     const s = see(x); if (s.z < 0.08) return;
     const D = s.D, rad = (R / (D * cam.tanHalf)) * cam.ab;
     if (B.kind === 5) { holes.push([s.x, s.y, rad * o.alpha, Math.min(1, o.alpha)]); return; }
-    const u = P.body.u, hole = see([0, 0, 0]);
-    let ax = [hole.x - s.x, hole.y - s.y]; const l = Math.hypot(...ax) || 1; ax = ax.map((v) => v / l);
+    const u = P.body.u, hole = see([0, 0, 0]), r = len(x), toHole = o.toward || mul(x, -1 / r);
+    // Axes for the line of sight to this body, so it is seen from where we are.
+    const F = norm(add(x, cam.pos, -1)), Rt = norm(cross(F, cam.up)), U = cross(Rt, F);
+    let ax = [dot(toHole, Rt), dot(toHole, U)]; const across = Math.hypot(...ax); ax = across > 1e-3 ? mul([...ax, 0], 1 / across).slice(0, 2) : [1, 0];
+    const L = o.light || lightOn(x), pull = o.pull || 1, reach = REACH[B.kind] * (B.kind === 1 ? 1 + 0.2 * (o.tide || 0) / TIDE_MAX : 1);
     gl.uniform2f(u.uAt, s.x, s.y); gl.uniform2fv(u.uAxis, ax);
-    gl.uniform1f(u.uRad, rad); gl.uniform1f(u.uPull, o.pull || 1); gl.uniform1f(u.uPad, [3, 1.5, 2.45, 9, 15][B.kind]);
-    gl.uniform1f(u.uAsp, cam.aspect); gl.uniform1i(u.uKind, B.kind);
-    gl.uniform3fv(u.uGlow, B.glow); gl.uniform3fv(u.uSun, norm(add(add(add(norm(mul(x, -1)), cam.f, -1.15), cam.right, hole.x < s.x ? -0.75 : 0.75), cam.up, 0.35)));
-    gl.uniform3fv(u.uR, cam.right); gl.uniform3fv(u.uU, cam.up); gl.uniform3fv(u.uF, cam.f);
-    gl.uniform1f(u.uTime, time); gl.uniform1f(u.uSeed, o.seed); gl.uniform1f(u.uAlpha, o.alpha); gl.uniform1f(u.uMelt, o.melt || 0);
-    gl.uniform1f(u.uSoftPx, Math.min(0.2, 1.5 / Math.max(rad * cam.h * 0.5, 1))); gl.uniform2f(u.uTail, -ax[0], -ax[1]);
+    gl.uniform2f(u.uLong, 1 + (pull * (1 + (0.3 * (o.tide || 0)) / TIDE_MAX) - 1) * across, 1);
+    gl.uniform1f(u.uRad, rad); gl.uniform1f(u.uPad, reach); gl.uniform1f(u.uAsp, cam.aspect); gl.uniform1i(u.uKind, B.kind);
+    gl.uniform3fv(u.uR, Rt); gl.uniform3fv(u.uU, U); gl.uniform3fv(u.uF, F); gl.uniform3fv(u.uHole, toHole);
+    gl.uniform3fv(u.uGlow, B.glow); gl.uniform3fv(u.uSun, L.d); gl.uniform3fv(u.uSunC, L.c);
+    gl.uniform1f(u.uT, B.T || 5000); gl.uniform1f(u.uTide, o.tide || 0); gl.uniform1f(u.uPull, pull); gl.uniform1f(u.uSoft, o.soft || 0); gl.uniform1f(u.uErode, o.erode || 0);
+    gl.uniform1f(u.uTime, time); gl.uniform1f(u.uSeed, o.seed); gl.uniform1f(u.uSpin, o.spin || 0); gl.uniform1f(u.uMelt, o.melt || 0); gl.uniform1f(u.uRing, o.ring ?? 1);
+    gl.uniform1f(u.uAlpha, o.alpha); gl.uniform1f(u.uDim, (o.dim ?? 1) * hidden(x)); gl.uniform1f(u.uPx, Math.min(0.2, 1.2 / Math.max(rad * cam.h * 0.5, 1)));
+    const away = [s.x - hole.x, s.y - hole.y], al = Math.hypot(...away) || 1; gl.uniform2f(u.uTail, away[0] / al, away[1] / al);
+    gl.uniform4fv(u['uGone[0]'], o.gone || NONE);
+    const c = bodies.surface(type);
+    bind(u.uA, 0, gl.TEXTURE_CUBE_MAP, c.a); bind(u.uB, 1, gl.TEXTURE_CUBE_MAP, c.b); bind(u.uId, 2, gl.TEXTURE_CUBE_MAP, c.id || c.a); bind(u.uN, 3, gl.TEXTURE_3D, bodies.noise());
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  const NONE = new Float32Array(PLATES * 4);
+  // How much of something on the far side of the disk shows through it.
+  function hidden(p) {
+    const y = cam.pos[1]; if (y * p[1] >= 0) return 1;
+    const t = y / (y - p[1]), r = Math.hypot(cam.pos[0] + (p[0] - cam.pos[0]) * t, cam.pos[2] + (p[2] - cam.pos[2]) * t);
+    return 1 - 0.6 * smooth(2.9, 5, r) * (1 - smooth(6.5, 14, r)) * smooth(0.1, 1.2, Math.abs(p[1]));
+  }
+  // The small buffer the gas is gathered in: half the page's own pixels across.
+  function vessel(target) {
+    const k = 1 / (2 * (cam.dpr || 1)), w = Math.max(64, Math.round(target.w * k)), h = Math.max(64, Math.round(target.h * k));
+    if (pot && pot.w === w && pot.h === h) return pot;
+    if (pot) { pot.t.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(pot.fb); }
+    const t = [0, 1].map(() => {
+      const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h);
+      for (const [a, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, v);
+      return x;
+    }), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0));
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    return (pot = { t, fb, w, h });
   }
 
   // Draws into target (the HDR scene), before bloom.
@@ -577,18 +727,24 @@ export function createFeed(gl, isMobile) {
     gl.useProgram(P.step.p); gl.enable(gl.RASTERIZER_DISCARD);
     let u = P.step.u;
     for (const p of live) {
-      if (!p.n) continue;
-      const b = p.body, r = b ? len(b.x) : 99, soft = p.soft || (b?.B ? b.B.soft : 0);
-      p.pull = b ? Math.min(3.5, 1 + 1.6 * smooth(soft * 2, soft * 0.75, r)) : 1;
-      gl.uniform1f(u.uDt, p.sim || 0); gl.uniform1f(u.uReal, cam.dt);
-      gl.uniform1f(u.uSoft, b?.done ? 1e3 : b?.hold > 0 ? 0 : soft); gl.uniform1f(u.uStretch, p.pull); gl.uniform1f(u.uJet, p.jet);
-      gl.uniform1f(u.uTorn, b && (b.done || b.min < soft * 0.34) && !(b.hold > 0) ? 1 : 0);
+      if (!p.n && !p.rocks) continue;
+      const b = p.body, r = b ? len(b.x) : 99, soft = p.soft;
+      // Tides grow as 1/r³. Past the point where the surface opens, what is
+      // still in one piece is drawn out along the line to the hole.
+      const low = b ? Math.min(r, b.min) : 99, held = b?.hold > 0;
+      p.tide = b && b.B && soft && !held ? TIDE_MAX * Math.min(1, (soft / low) ** 3) : 0;
+      p.pull = b && !held ? 1 + 0.9 * smooth(soft * 1.0, soft * 0.42, low) : 1;
+      if (b && !held && low < soft && !(p.torn >= 0)) p.torn = 0;
+      gl.uniform1f(u.uDt, p.sim || 0); gl.uniform1f(u.uReal, cam.dt); gl.uniform1i(u.uRocks, ROCKS);
+      gl.uniform1f(u.uSoft, b?.done ? 1e3 : held ? 0 : soft); gl.uniform1f(u.uStretch, p.pull * (1 + (0.25 * p.tide) / TIDE_MAX));
+      gl.uniform1f(u.uTorn, b && (b.done || b.min < soft * 0.34 || p.stream?.free) && !held ? 1 : 0);
+      gl.uniformMatrix3fv(u.uRot, false, b?.B ? turning(b.spin) : [1, 0, 0, 0, 1, 0, 0, 0, 1]);
       gl.uniform3fv(u.uCen, b ? b.x : [0, 0, 0]); gl.uniform3fv(u.uCenV, b ? b.v : [0, 0, 0]);
       const w = p.well ? live.find((q) => q.body && !q.body.done && q !== p)?.body : null;
       gl.uniform4f(u.uWell, ...(w ? [...w.x, p.well.m] : [0, 0, 0, 0]));
       gl.bindVertexArray(p.step[p.i]);
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, p.st[1 - p.i]);
-      gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, p.n); gl.endTransformFeedback();
+      gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, p.n + ROCKS); gl.endTransformFeedback();
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
       p.i = 1 - p.i;
     }
@@ -596,28 +752,105 @@ export function createFeed(gl, isMobile) {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb); gl.viewport(0, 0, target.w, target.h);
     gl.enable(gl.BLEND);
+    // Streams of torn gas, behind the bodies they come from.
+    const flows = live.filter((p) => p.stream?.free);
+    if (flows.length) {
+      gl.useProgram(P.stream.p); u = P.stream.u; camera(u); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const h = see([0, 0, 0]);
+      gl.uniform1f(u.uH, target.h); gl.uniform1f(u.uCount, streams.N); gl.uniform2f(u.uHoleAt, h.x * cam.aspect, h.y); gl.uniform1f(u.uShadow, Math.tan(2 * Math.atan(cam.ab * Math.tan(edge() / 2))) / cam.tanHalf);
+      gl.uniform1f(u.uTime, time);  bind(u.uN, 1, gl.TEXTURE_3D, bodies.noise());
+      for (const p of flows) {
+        const s = p.stream; streams.pack(s, cam.pos); bind(u.uD, 0, gl.TEXTURE_2D, s.tex);
+        gl.uniform1i(u.uKind, s.kind); gl.uniform3fv(u.uKey, mul([1.5, 1.12, 0.80], s.kind === 2 ? 0.8 : 1)); gl.uniform1f(u.uTau, s.tau); gl.uniform1f(u.uSeed, s.seed); gl.uniform1f(u.uGap, (2 * s.R) / streams.N); gl.uniform1f(u.uIn, 1 - smooth(p.life - 1, p.life + 2.5, p.t));
+        for (const second of [1, 0]) { gl.uniform1f(u.uSecond, second); streams.draw(s); }
+      }
+    }
     // Whole bodies.
     gl.useProgram(P.body.p); gl.bindVertexArray(vao); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (clash?.pa) {
       const near = 1 - smooth(clash.touch, clash.touch * 1.9, len(add(clash.pa, clash.pb, -1))), a = smooth(0, 0.5, clash.t);
       const pair = [[clash.a, clash.A, clash.pa, clash.Ra, clash.seeds[0]], [clash.b, clash.B, clash.pb, clash.Rb, clash.seeds[1]]];
       pair.sort((p, q) => len(add(q[2], cam.pos, -1)) - len(add(p[2], cam.pos, -1)));
-      for (const [t, B, x, R, seed] of pair) drawBody(t, B, x, R, { alpha: a, seed, melt: clash.A.compact || clash.B.compact ? near * 0.9 : near * 0.5 });
+      const gap = len(add(clash.pa, clash.pb, -1));
+      for (const [t, B, x, R, seed] of pair) {
+        // They pull each other out of shape, and a star lights whatever is near it.
+        const mate = x === clash.pa ? [clash.B, clash.pb] : [clash.A, clash.pa], to = norm(add(mate[1], x, -1)), L = lightOn(x), star = mate[0].T || mate[0].kind === 3;
+        if (star) { const k = 0.75; L.d = norm(add(mul(L.d, 1 - k), to, k)); L.c = add(mul(L.c, 0.4), mate[0].glow, 1.3 * Math.min(1.6, (clash.touch * 2) / gap)); }
+        drawBody(t, B, x, R, { alpha: a, seed, spin: seed * 6 + clash.t * (SPIN[B.kind] ?? 0), toward: to, light: L, tide: TIDE_MAX * Math.min(0.9, (clash.touch / gap) ** 3), melt: clash.A.compact || clash.B.compact ? near * 0.9 : near * 0.45 });
+      }
     }
     for (const p of live) {
       const b = p.body; if (!b || !b.B || (b.done && b.type !== 'hole')) continue;
-      const r = Math.min(len(b.x), b.min), soft = b.B.soft;
-      const a = b.type === 'hole' ? (b.done ? 0 : 1) : smooth(soft * 0.40, soft * 0.72, b.min);
-      if (a > 0.01) drawBody(b.type, b.B, b.x, b.R * (b.type === 'hole' ? smooth(1.1, 2.2, r) * 0.999 + 0.001 : 1), { alpha: a * (b.melt || b.hold ? 1 : smooth(0, 0.6, b.age)), seed: b.seed, pull: p.pull || 1, melt: b.type === 'hole' ? 0 : Math.max(b.melt * Math.exp(-b.age * 0.2), 0.8 * smooth(soft * 1.7, soft * 0.8, r)) });
+      const st = p.stream, r = Math.min(len(b.x), b.min), soft = st ? st.rt * 0.8 : b.B.soft, rock = b.B.kind === 1, held = b.hold > 0;
+      const a = st ? (held ? 1 : smooth(st.rt * 0.58, st.rt * 0.80, b.min) * (st.free ? 1 - smooth(7, 15, st.age) : 1)) : b.type === 'hole' ? (b.done ? 0 : 1) : held ? 1 : b.B.kind === 4 ? smooth(2.2, 7, b.min) : smooth(soft * (rock ? 0.42 : 0.35), soft * (rock ? 0.60 : 0.52), b.min);
+      if (rock && !held) {
+        // Which plates have come away: the same test the pieces themselves use.
+        const rc = len(b.x), h = mul(b.x, 1 / rc);
+        b.rel.forEach((rel, i) => { const al = dot(unspin(plateSeeds[i], b.spin), h) * b.R * 0.93; if (b.min < soft * 0.34 || rc - al * 1.4 < soft * (0.36 + 0.64 * rel)) b.gone[i * 4 + 3] = 1; });
+      }
+      if (a > 0.01) drawBody(b.type, b.B, b.x, b.R * (b.type === 'hole' ? smooth(1.1, 2.2, r) * 0.999 + 0.001 : 1), {
+        alpha: a * (b.melt || held ? 1 : smooth(0, 0.9, b.age)), seed: b.seed, spin: b.spin, gone: b.gone, pull: st ? Math.min(st.pull, 3) : p.pull || 1, tide: st ? TIDE_MAX * Math.min(1, (st.rt * 1.08 / r) ** 3) * smooth(st.rt * 0.8, st.rt * 1.05, r) * (held ? 0 : 1) : p.tide, toward: st && !held ? st.axis : undefined, dim: Math.pow(Math.max(0, 1 - 1 / Math.max(r, 1)), 0.8),
+        soft: held || st ? 0 : rock ? smooth(soft * 0.80, soft * 0.45, r) : smooth(soft * 1.0, soft * 0.70, r), erode: held || st ? 0 : smooth(soft * 0.98, soft * 0.40, r) * 0.9,
+        ring: b.melt ? 0 : smooth(soft * 0.52, soft * 1.30, b.min), melt: b.type === 'hole' ? 0 : Math.max(b.melt * Math.exp(-b.age * 0.2), (rock ? 1 : 0.6) * smooth(soft * 1.9, soft * 0.75, r)) });
     }
-    // Loose gas.
+    for (const p of live) {
+      const st = p.stream, b = p.body; if (!st?.free || !b || b.hold > 0) continue;
+      if (b.B.kind === 6) {
+        // The giant's envelope is gone; its core, small and dense, is not torn.
+        const r = len(b.x), a = smooth(st.rt * 0.80, st.rt * 0.60, b.min) * (b.done ? 0 : 1) * smooth(1.1, 2.5, r) * (1 - smooth(p.life - 3, p.life, p.t));
+        if (a > 0.01) drawBody('star', CORE, b.x, b.R * 0.085, { alpha: a, seed: b.seed, spin: b.spin, dim: 1.5 });
+      } else if (b.B.kind === 4) {
+        // A comet is only rubble held together by its own weak pull. It comes apart
+        // into a string of pieces along its path, each with a head and tails.
+        b.bits ||= Array.from({ length: isMobile ? 6 : 10 }, (_, i, c) => ({ u: 0.94 - 1.88 * ((i + 0.5 + rand(0.32, -0.32)) / (isMobile ? 6 : 10)), size: rand(0.62, 0.28), seed: Math.random() }));
+        const inn = smooth(0, 1.1, st.age);
+        for (const q of b.bits) {
+          const n = streams.find(st, q.u); if (n.dead) continue;
+          const a = inn * smooth(1.6, 4.2, n.r) * (1 - smooth(3.5, 8.5, st.age - 2.5 * q.size)); // the ice boils away
+          if (a > 0.01) drawBody('comet', b.B, n.x, b.R * q.size * (1 - 0.45 * smooth(2, 9, st.age)), { alpha: a, seed: q.seed, spin: b.spin + q.seed * 6, dim: 0.62 * Math.pow(Math.max(0, 1 - 1 / Math.max(n.r, 1)), 0.8) });
+        }
+      }
+    }
+    // Pieces of rock.
+    const pieces = (part) => { gl.useProgram(P.rock.p); u = P.rock.u; gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const p of live) {
+      if (!p.rocks) continue;
+      gl.uniform1f(u.uPart, part);
+      camera(u); gl.uniform1f(u.uH, target.h); gl.uniform1f(u.uTime, time); gl.uniform1f(u.uIn, 1); gl.uniform3f(u.uKey, 2.4, 1.75, 1.2);
+      bind(u.uN, 0, gl.TEXTURE_3D, bodies.noise());
+      gl.bindVertexArray(p.rock[p.i]); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.rocks);
+    } };
+    pieces(1);
+    // The gas: gathered small, then shaded at full size.
+    const wet = live.filter((p) => p.n && p.pour);
+    if (wet.length) {
+      const g = vessel(target);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, g.fb); gl.viewport(0, 0, g.w, g.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(P.pour.p); u = P.pour.u; camera(u); gl.blendFunc(gl.ONE, gl.ONE); gl.uniform1f(u.uH, g.h);
+      for (const p of wet) {
+        const lead = p.body && !p.visible ? 1 - smooth(0, 1.5, p.gone || 0) : 0;
+        gl.uniform4f(u.uCen, ...(p.body ? p.body.x : [0, 0, 0]), lead);
+        gl.uniform1f(u.uLen, lead > 0 ? 1 : 0.6); gl.uniform1f(u.uSize, p.size); gl.uniform1f(u.uLife, p.life); gl.uniform1f(u.uMass, p.mass); gl.uniform1f(u.uR0, p.R); gl.uniform1f(u.uHot, p.hot); gl.uniform1f(u.uKey, p.key);
+        gl.uniform1f(u.uIn, p.visible ? smooth(0, 0.7, p.t) : 1); gl.uniform1f(u.uShow, p.visible);
+        gl.bindVertexArray(p.show[p.i]); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(p.n, GAS * 1.4 | 0));
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb); gl.viewport(0, 0, target.w, target.h);
+      gl.useProgram(P.shade.p); u = P.shade.u; gl.bindVertexArray(vao); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      bind(u.uG0, 0, gl.TEXTURE_2D, g.t[0]); bind(u.uG1, 1, gl.TEXTURE_2D, g.t[1]); bind(u.uN, 2, gl.TEXTURE_3D, bodies.noise()); gl.activeTexture(gl.TEXTURE0);
+      const h = see([0, 0, 0]);
+      gl.uniform2f(u.uSize, target.w, target.h); gl.uniform2f(u.uHoleAt, h.x / cam.aspect, h.y); gl.uniform1f(u.uAsp, cam.aspect); gl.uniform1f(u.uTime, time); gl.uniform1f(u.uGrain, wet.some((p) => p.rocks) ? 1.45 : 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      pieces(2); // some of the pieces are on this side of the cloud
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    // Its brightest threads.
     gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(P.gas.p); u = P.gas.u; camera(u);
     gl.uniform1f(u.uH, target.h);
     for (const p of live) {
       if (!p.n) continue;
-      gl.uniform1f(u.uGain, p.gain); gl.uniform1f(u.uShow, p.visible); gl.uniform1f(u.uLen, p.len); gl.uniform1f(u.uSize, p.size);
+      gl.uniform1f(u.uGain, p.gain); gl.uniform1f(u.uShow, p.visible); gl.uniform1f(u.uLen, p.len); gl.uniform1f(u.uSize, p.sparkSize || p.size);
       gl.uniform1f(u.uLife, p.life); gl.uniform3fv(u.uJetC, cam.jet); gl.uniform1f(u.uIn, p.visible ? smooth(0, 0.7, p.t) : 1);
-      gl.bindVertexArray(p.show[p.i]); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.n);
+      gl.bindVertexArray(p.show[p.i]); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(p.n, p.sparks));
     }
     if (flashes.length || cam.white) {
       gl.useProgram(P.flash.p); u = P.flash.u; gl.bindVertexArray(vao);
@@ -625,7 +858,7 @@ export function createFeed(gl, isMobile) {
       if (cam.white) {
         const s = see([0, 0, 0]), D = len(cam.pos);
         if (s.z > 0.08) {
-          gl.uniform2f(u.uAt, s.x, s.y); gl.uniform2f(u.uAxis, 1, 0); gl.uniform1f(u.uPull, 1); gl.uniform1f(u.uPad, 1); gl.uniform1f(u.uAsp, cam.aspect);
+          gl.uniform2f(u.uAt, s.x, s.y); gl.uniform1f(u.uAsp, cam.aspect);
           gl.uniform1f(u.uRad, Math.max(2.2, (40 / (D * cam.tanHalf)) * cam.ab));
           gl.uniform1f(u.uCore, 1.5 * cam.white); gl.uniform1f(u.uShell, 0.2); gl.uniform1f(u.uShellA, 0); gl.uniform3f(u.uGlow, 1, 0.52, 0.2);
           gl.uniform1f(u.uTime, time);
@@ -634,7 +867,7 @@ export function createFeed(gl, isMobile) {
       }
       for (const q of flashes) {
         const s = see(q.x); if (s.z < 0.08) continue;
-        gl.uniform2f(u.uAt, s.x, s.y); gl.uniform2f(u.uAxis, 1, 0); gl.uniform1f(u.uPull, 1); gl.uniform1f(u.uPad, 1);
+        gl.uniform2f(u.uAt, s.x, s.y);
         gl.uniform1f(u.uRad, q.size / (s.D * cam.tanHalf)); gl.uniform1f(u.uAsp, cam.aspect);
         gl.uniform1f(u.uCore, q.power * 3.2 * (Math.exp(-q.t * 3.2) + 0.16 * Math.exp(-q.t * 0.9)) * smooth(0, 0.05, q.t));
         gl.uniform1f(u.uShell, 0.75 * (1 - Math.exp(-q.t * 1.1))); gl.uniform1f(u.uShellA, (q.solid ? 0.26 : 0.5) * q.power * Math.exp(-q.t * 1.5) * smooth(0, 0.12, q.t));
@@ -672,13 +905,24 @@ export function createFeed(gl, isMobile) {
   S.burst = () => {
     if (!cam) return;
     programs(); rate = 7; clash = null; wave = null; flashes = [];
-    for (const p of pools || []) { p.n = 0; p.body = null; }
+    for (const p of pools || []) empty(p);
     fill(MAX, () => {
-      const jet = Math.random() < 0.25, a = rand(6.2832), y = jet ? (Math.random() < 0.5 ? 1 : -1) : rand(0.5, -0.5) * rand(1), s = jet ? 0.12 * Math.random() : 1;
+      const jet = Math.random() < 0.07, a = rand(6.2832), y = jet ? (Math.random() < 0.5 ? 1 : -1) : rand(0.5, -0.5) * rand(1), s = jet ? 0.5 * Math.random() : 1;
       const d = norm([Math.cos(a) * s, y, Math.sin(a) * s]);
       return { x: mul(d, 1.05), v: mul(d, 0.12 + 1.0 * Math.random() ** 1.5), st: 2, c: [1, 0.8, 0.6] };
-    }, null, { size: 0.030 * (isMobile ? 1.5 : 1), gain: 1.5 * (isMobile ? 1.7 : 1), life: 9, len: 0.6 });
+    }, null, { sparkSize: 0.030 * (isMobile ? 1.5 : 1), gain: 1.5 * (isMobile ? 1.7 : 1), life: 9, len: 0.6 });
   };
-  S.clear = () => { for (const p of pools || []) { p.n = 0; p.body = null; } clash = null; wave = null; flashes = []; S.busy = 0; S.flare = 0; };
+  // Compile and bake a little at a time while the page is idle, so throwing
+  // something in never stalls. True while there is more to do.
+  S.warm = () => {
+    const k = order.find((q) => !P[q]);
+    if (k) {
+      if (!H[k]) H[k] = start(...SRC[k]);
+      else if (done(H[k])) P[k] = finish(H[k]);
+      return true;
+    }
+    return bodies.warm();
+  };
+  S.clear = () => { for (const p of pools || []) empty(p); clash = null; wave = null; flashes = []; S.busy = 0; S.flare = 0; };
   return S;
 }

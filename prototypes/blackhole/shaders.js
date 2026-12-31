@@ -418,6 +418,7 @@ uniform float uBloomStr;
 uniform float uBloomNorm;
 uniform float uTime;
 uniform float uFlash;
+uniform vec3 uBurst; // a flash that comes from the light ahead and fills the view: its colour, or 0 for an even one
 uniform mat3 uPal; // this universe's colours
 uniform float uSat;
 uniform float uHueKeep; // how much bright light keeps its colour instead of burning to white
@@ -463,7 +464,11 @@ void main() {
                   1.0 - smoothstep(0.3, 1.0, length((uv - vec2(0.0, 1.0)) * vec2(1.9, 7.0))), phone);
   float dark = max(max(side * uScrim.x * 0.82, mid * uScrim.y * 0.75), hud * uScrim.z * mix(0.7, 0.88, phone));
   c *= 1.0 - dark;
-  c = mix(c, vec3(1.0), uFlash);
+  if (uBurst.r > 0.0) {
+    float d2 = dot(q * vec2(uSize.x / uSize.y, 1.0), q * vec2(uSize.x / uSize.y, 1.0)) / (0.25 + 0.25 * pow(uSize.x / uSize.y, 2.0));
+    float g = 0.016 * uFlash / pow(max(1.0 - uFlash, 1e-4), 1.8) / pow(d2 + 0.014, 1.4);
+    c = 1.0 - (1.0 - c) * exp(-g * uBurst);
+  } else c = mix(c, vec3(1.0), uFlash);
   c = toSRGB(c);
   // Dither to kill banding in dark gradients.
   float n = hash12(gl_FragCoord.xy + fract(uTime) * 517.0) + hash12(gl_FragCoord.yx * 1.3 + 11.0) - 1.0;

@@ -3,7 +3,7 @@
 // the scene itself: flare labels and live physics.
 import { project, imageDir, shadowAngle, stretch, tidalG } from './lens.js?v=5';
 import { createMatter } from './matter.js?v=20';
-import { STATIONS } from './tesseract.js?v=4';
+import { STATIONS } from './tesseract.js?v=5';
 
 // Scroll progress -> radius (Rₛ). Each section gets a stretch where the fall
 // slows down so there is time to read. Interpolated monotonically in log r.
@@ -42,36 +42,41 @@ export function radiusAt(s) {
             (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * ms[i + 1];
   return Math.exp(y);
 }
-// The page's scroll (q) covers the fall (p) and, held at one depth just inside
-// the horizon, the flight through the tesseract (t). Lengths are relative.
-const HOLD = 0.848;
+// The page's scroll (q) covers the fall (p) and, held at one depth inside the
+// horizon, the flight through the tesseract. u runs from -1 to 0 as you fall
+// into it, 0 to STATIONS through its rooms, and 1 more as you fall on from there
+// to the centre; it is null elsewhere. Lengths are relative.
+const HOLD = 0.848, DEEP = 0.91;
 const ROUTE = [ // length, p from, p to
   [0.47, 0, 0.47], [0.09, 0.47, 0.645], [0.203, 0.645, HOLD],
-  [0.46, HOLD, HOLD], // the tesseract
-  [0.075, HOLD, 1],   // down to the singularity
-  [0.30, 1, 1],       // and out of the other side: the white hole (w)
+  [0.17, HOLD, DEEP, -1, 0],               // turning from the sky into the dark, and into the tesseract
+  [0.46, DEEP, DEEP, 0, STATIONS],         // its rooms
+  [0.105, DEEP, 1, STATIONS, STATIONS + 1], // down to the singularity
+  [0.30, 1, 1],                            // and out of the other side: the white hole (w)
 ];
 const ROUTE_L = ROUTE.reduce((a, x) => a + x[0], 0);
 export function mapScroll(q) {
-  let l = Math.min(1, Math.max(0, q)) * ROUTE_L, t = 0;
-  for (const [len, a, b] of ROUTE) {
-    if (l <= len) return a === 1 ? { p: 1, t: 1, w: l / len } : a === b ? { p: a, t: l / len, w: 0 } : { p: a + ((b - a) * l) / len, t, w: 0 };
+  let l = Math.min(1, Math.max(0, q)) * ROUTE_L;
+  for (const [len, a, b, u0, u1] of ROUTE) {
+    if (l <= len) {
+      const k = l / len;
+      return a === 1 ? { p: 1, u: null, w: k } : { p: a + (b - a) * (u0 === -1 ? 1 - (1 - k) ** 2.2 : k), // sinking fast at first: the dark closes round
+         u: u0 === undefined ? null : u0 + (u1 - u0) * k, w: 0 };
+    }
     l -= len;
-    if (a === b) t = 1;
   }
-  return { p: 1, t: 1, w: 1 };
+  return { p: 1, u: null, w: 1 };
 }
-// The other way: scroll for a depth p, for t in the tesseract, or for w after it.
-function scrollAt(p, t = p > HOLD ? 1 : 0, w = 0) {
+// The other way: how far to scroll for a depth, a place in the tesseract, or
+// for w after it.
+function scrollFor(find) {
   let l = 0;
-  for (const [len, a, b] of ROUTE) {
-    if (a === 1) return (l + len * w) / ROUTE_L;
-    if (a === b) { if (t < 1) return (l + len * t) / ROUTE_L; }
-    else if (p <= b && !w) return (l + (len * (p - a)) / (b - a)) / ROUTE_L;
-    l += len;
-  }
+  for (const leg of ROUTE) { const k = find(leg); if (k >= 0 && k <= 1) return (l + leg[0] * k) / ROUTE_L; l += leg[0]; }
   return 1;
 }
+const scrollAt = (p) => scrollFor(([, a, b]) => (a === b ? -1 : (p - a) / (b - a)));
+const scrollRoom = (u) => scrollFor(([, , , u0, u1]) => (u0 === undefined ? -1 : (u - u0) / (u1 - u0)));
+const scrollWhite = (w) => scrollFor(([, a]) => (a === 1 ? w : -1));
 export const whiteRadius = (w) => 1.6 * Math.pow(26 / 1.6, Math.pow(Math.min(1, w / 0.8), 0.75));
 function progressAtRadius(r) {
   let lo = 0, hi = 1;
@@ -105,7 +110,7 @@ const WIN = {
 // The same for the rooms, in stops: the words condense out of the room's
 // object as you arrive, and are drawn back into it as you leave.
 const ROOM = [-0.13, 0.13, 0.5, 0.7];
-for (let u = 0; u < STATIONS; u++) WIN['m' + u] = u ? ROOM : [0.1, 0.36, 0.5, 0.7];
+for (let u = 0; u < STATIONS; u++) WIN['m' + u] = u ? ROOM : [-0.10, 0.16, 0.5, 0.7];
 const MARKS = [
   { r: 3, label: 'Last stable orbit' },
   { r: 1.5, label: 'Photon sphere' },
@@ -145,13 +150,22 @@ export function createStory({ scrollTo, rsOverC }) {
     if (!s.nav) continue;
     const b = document.createElement('button');
     b.className = 'stop';
-    const at = s.w ? scrollAt(1, 1, 0.75) : s.u === undefined ? scrollAt((s.s0 + s.s1) / 2) : scrollAt(HOLD, 0.5);
+    const at = s.w ? scrollWhite(0.75) : s.u === undefined ? scrollAt((s.s0 + s.s1) / 2) : scrollRoom(STATIONS / 2);
     b.style.top = (at * 100) + '%';
     b.textContent = s.nav;
-    b.addEventListener('click', () => scrollTo(s.w ? scrollAt(1, 1, 0.8) : s.u === undefined ? scrollAt(s.s0 + 0.01) : scrollAt(HOLD, 0.42 / STATIONS)));
+    b.addEventListener('click', () => scrollTo(s.w ? scrollWhite(0.8) : s.u === undefined ? scrollAt(s.s0 + 0.01) : scrollRoom(0.3)));
     track.append(b);
     navItems.push({ b, s });
   }
+  // The depth labels make room for the section names when they come close.
+  const markEls = [...track.querySelectorAll('.mark')];
+  new ResizeObserver(() => {
+    const stops = navItems.map(({ b }) => b.offsetTop);
+    for (const m of markEls) {
+      const near = stops.map((y) => m.offsetTop - y).find((d) => Math.abs(d) < 20);
+      m.firstChild.style.marginTop = near === undefined ? '' : (near > 0 ? 20 - near : -20 - near) + 'px';
+    }
+  }).observe(track);
 
   // Project rows <-> hot spots.
   const hover = SPOTS.map(() => 0);
@@ -275,10 +289,10 @@ export function createStory({ scrollTo, rsOverC }) {
     scrim: new Float32Array(4),
   };
 
-  // interior: { q, t, screen } from the renderer; screen is where the room's
+  // interior: { q, u, screen } from the renderer; screen is where the room's
   // object is, while the tesseract is showing.
   state.update = (p, r, dt, cam, interior) => {
-    const U = interior.t * STATIONS, within = interior.t > 0 && interior.t < 1, W0 = interior.w, hush = interior.hush;
+    const U = interior.u ?? -9, within = interior.u !== null, W0 = interior.w, hush = interior.hush;
     const L = readLayout();
     let side = 0, centre = 0, sideI = -1;
     const now = performance.now();
@@ -327,7 +341,7 @@ export function createStory({ scrollTo, rsOverC }) {
 
     // Accent follows the Doppler shift: disk gold outside, blue inside the horizon.
     // (In the tesseract the light is warm again.)
-    const deep = within ? smooth(0, 0.3, U) * (1 - smooth(STATIONS - 0.3, STATIONS, U)) : 0;
+    const deep = within ? smooth(-0.6, -0.1, U) * (1 - smooth(STATIONS, STATIONS + 0.4, U)) : 0;
     put(root, '--outside', ((1 - deep) * (W0 > 0 || p > 0.97 ? 0 : 1)).toFixed(3));
     const blue = smooth(1.15, 0.8, r) * (1 - deep);
     const c0 = [mix(232, 169, blue), mix(196, 193, blue), mix(138, 255, blue)].map(Math.round);
@@ -353,7 +367,7 @@ export function createStory({ scrollTo, rsOverC }) {
     }
 
     // The end: everything goes white at the centre.
-    state.flash = smooth(0.955, 0.995, p) * (1 - smooth(0.02, 0.17, W0));
+    state.flash = smooth(0.949, 0.998, p) * (1 - smooth(0.02, 0.17, W0));
     const chrome = Math.max(1 - smooth(0.95, 0.975, p), smooth(0.2, 0.36, W0)) * (1 - 0.999 * smooth(0, 1, hush));
     put(root, '--chrome', chrome.toFixed(3));
     put(root, '--past-hero', smooth(0.03, 0.07, p).toFixed(3));
@@ -429,8 +443,9 @@ export function createStory({ scrollTo, rsOverC }) {
             const boxL = [fl.x - off - fl.w, fl.y - top, fl.x - off, fl.y - 2];
             // A flare passing behind the text or the depth gauge shows no ring.
             const behind = inside(fl.x, fl.y, 8);
-            const R = !behind && !hits(...boxR) && !taken(...boxR);
-            const L = !behind && !hits(...boxL) && !taken(...boxL);
+            const inView = ([x0, y0, x1, y1]) => x0 > 8 && x1 < W - 8 && y0 > 8 && y1 < H - 8;
+            const R = !behind && inView(boxR) && !hits(...boxR) && !taken(...boxR);
+            const L = !behind && inView(boxL) && !hits(...boxL) && !taken(...boxL);
             const preferLeft = hole ? fl.x < hole.x : false;
             const left = preferLeft ? (L || !R) : (!R && L);
             fl.el.classList.toggle('left', left);
