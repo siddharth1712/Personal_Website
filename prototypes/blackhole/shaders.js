@@ -160,6 +160,7 @@ uniform float uGrain;   // extra clumpy, grainy structure in the gas
 uniform float uSkyGain, uStarGain;
 uniform int uMaxSteps;
 uniform int uCheck;    // 0: full grid; c+1: half-width target holding the pixels with (x+y)%2 == c
+uniform sampler2D uFedTex; uniform float uFed; // what has fallen into the disk and joined it
 uniform vec4 uSpots[3]; // project hot spots: orbit radius, phase, gain
 uniform float uOut;      // 1: falling in. -1: thrown out of a white hole
 uniform float uCore;     // light pouring out of the horizon (white hole only)
@@ -218,6 +219,7 @@ vec4 diskShade(vec3 hp, float r, float LyE, float invD, float lod) {
     vec2 dxz = hp.xz - sp.x * vec2(cos(ph), sin(ph));
     spot += sp.z * exp(-dot(dxz, dxz) / (2.0 * 0.16));
   }
+  if (uFed > 0.0) { float fed = textureLod(uFedTex, vec2(phi / (2.0 * PI), v), 0.0).r; spot += fed / (1.0 + 0.9 * fed) * (0.55 + 0.75 * st); }
   dens += spot * 2.0;
   float alpha = 1.0 - exp(-dens * uDiskOpacity);
 

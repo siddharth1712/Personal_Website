@@ -14,8 +14,9 @@
 // and which part of the body it came from. A second pass shades that as gas you
 // cannot see through, with its fine structure laid out in the body's own
 // coordinates: as the flow stretches the body, it stretches the detail too.
-import { createBodies, BODY_VS, BODY_FS, ROCK_VS, ROCK_FS, plateSeeds, PLATES, TIDE_MAX } from './bodies.js?v=4';
-import { createStreams, STREAM_VS, STREAM_FS } from './stream.js?v=9';
+import { createSettled } from './settle.js?v=9';
+import { createBodies, BODY_VS, BODY_FS, ROCK_VS, ROCK_FS, plateSeeds, PLATES, TIDE_MAX } from './bodies.js?v=22';
+import { createStreams, STREAM_VS, STREAM_FS } from './stream.js?v=52';
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -23,18 +24,20 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const len = (a) => Math.hypot(a[0], a[1], a[2]);
 const norm = (a) => mul(a, 1 / (len(a) || 1));
+const LAND = 13000; // how brightly what has landed shows
+const mixN = (a, b, t) => a + (b - a) * t;
 const rand = (a = 1, b = 0) => b + (a - b) * Math.random();
 const ballPoint = () => { const z = rand(1, -1), a = rand(6.2832), s = Math.sqrt(1 - z * z), r = Math.cbrt(Math.random()); return [r * s * Math.cos(a), r * z, r * s * Math.sin(a)]; };
 
 // What can be thrown in. size is relative to the view, not to scale. soft: how
 // far out the tides win (Rₛ). gas: colour of the debris.
 export const BODIES = {
-  star: { name: 'Star', kind: 0, size: 0.082, soft: 17, gas: [1.0, 0.63, 0.25], glow: [1.0, 0.72, 0.40], power: 1, T: 5300, hot: 1, stream: { rt: 11, hot: 1.10, tau: 6 } },
-  giant: { name: 'Red giant', kind: 6, size: 0.125, soft: 20, gas: [1.0, 0.36, 0.12], glow: [1.0, 0.40, 0.14], power: 1.2, T: 3350, hot: 0.8, stream: { rt: 14, hot: 0.86, tau: 5 } },
-  planet: { name: 'Planet', kind: 1, size: 0.070, soft: 9, gas: [0.30, 0.225, 0.165], glow: [0.5, 0.7, 1], power: 0.45, rock: true, hot: 0.16, stream: { rt: 9, hot: 0.78, tau: 7, kind: 1 } },
-  gasgiant: { name: 'Gas giant', kind: 2, size: 0.080, soft: 12, gas: [0.62, 0.46, 0.32], glow: [1, 0.8, 0.6], power: 0.6, hot: 0.05, stream: { rt: 10.5, hot: 0.06, tau: 8, kind: 2 } },
-  comet: { name: 'Comet', kind: 4, size: 0.011, soft: 11, gas: [0.42, 0.52, 0.60], glow: [0.36, 0.62, 1], power: 0.25, rock: true, hot: 0, stream: { rt: 11, hot: 0.02, tau: 1.6, kind: 4 } },
-  neutron: { name: 'Neutron star', kind: 3, size: 0.013, soft: 3.4, gas: [0.62, 0.78, 1.0], glow: [0.55, 0.74, 1], power: 1.6, compact: true, hot: 1.6, stream: { rt: 3.6, hot: 1.3, tau: 6, kind: 3 } },
+  star: { name: 'Star', kind: 0, size: 0.082, soft: 17, gas: [1.0, 0.63, 0.25], glow: [1.0, 0.72, 0.40], power: 1, T: 5300, hot: 1, stream: { rt: 11, hot: 0.94, tau: 6 } },
+  giant: { name: 'Red giant', kind: 6, size: 0.125, soft: 20, gas: [1.0, 0.36, 0.12], glow: [1.0, 0.40, 0.14], power: 1.2, T: 3350, hot: 0.8, stream: { rt: 14, hot: 0.72, tau: 5 } },
+  planet: { name: 'Planet', kind: 1, size: 0.070, soft: 9, gas: [0.30, 0.225, 0.165], glow: [0.5, 0.7, 1], power: 0.45, rock: true, hot: 0.16, stream: { rt: 9, hot: 0.50, tau: 8, kind: 1 } },
+  gasgiant: { name: 'Gas giant', kind: 2, size: 0.080, soft: 12, gas: [0.62, 0.46, 0.32], glow: [1, 0.8, 0.6], power: 0.6, hot: 0.05, stream: { rt: 10.5, hot: 0.06, tau: 5.5, kind: 2 } },
+  comet: { name: 'Comet', kind: 4, size: 0.011, soft: 11, gas: [0.42, 0.52, 0.60], glow: [0.36, 0.62, 1], power: 0.25, rock: true, hot: 0, stream: { rt: 11, hot: 0.02, tau: 0.24, kind: 4 } },
+  neutron: { name: 'Neutron star', kind: 3, size: 0.013, soft: 3.4, gas: [0.62, 0.78, 1.0], glow: [0.55, 0.74, 1], power: 1.6, compact: true, hot: 1.6 },
   hole: { name: 'Black hole', kind: 5, size: 0.030, soft: 0, gas: [1, 0.6, 0.3], glow: [1, 0.6, 0.3], power: 2, compact: true, hot: 1 },
 };
 const CORE = { ...BODIES.star, kind: 0, T: 9000, glow: [1.0, 0.86, 0.70] }; // what is inside a red giant
@@ -50,7 +53,9 @@ vec3 seenAs(vec3 p, float second) {
   vec3 h = -uC / r0, d = p - uC;
   d /= length(d);
   float c = dot(d, h); vec3 e = d - c * h; float s = length(e), b = atan(s, c); e /= max(s, 1e-5);
-  float behind = max(dot(p, h), 0.0);
+  // How much of its light's path is bent: all of it from far behind, half from
+  // beside the hole, next to none from in front, with no step in between.
+  float behind = 0.5 * (dot(p, h) + length(p));
   float q = sqrt(b * b + 8.0 * behind / (r0 * (r0 + behind))), th = 0.5 * (second > 0.5 ? q - b : b + q);
   // Nothing from behind can arrive from inside the shadow's edge.
   float rim = asin(min(2.6 * sqrt(max(1.0 - 1.0 / r0, 0.0)) / r0, 1.0)) * smoothstep(-1.0, 1.6, dot(p, h)); rim *= rim; th *= th; th = sqrt(sqrt(th * th + rim * rim));
@@ -101,7 +106,7 @@ void main() {
     // Tides: drawn out along the line to the hole, squeezed across it.
     vec3 o = h * al * uStretch + (seat - h * al) / sqrt(uStretch);
     x = uCen + o; v = uCenV;
-    if (uTorn > 0.5 || rc - al * 1.4 < uSoft * mix(0.36, 1.0, aO.w)) {
+    if (uTorn > 0.5 || rc - (gl_VertexID < uRocks ? abs(al) * 1.25 - al * 0.3 : al * 1.4) < uSoft * mix(0.36, 1.0, aO.w)) {
       st = 1.0; age = 0.0;
       // Let go: it keeps the body's speed, plus a little of its own heat.
       v += (vec3(h1(s * 3.0), h1(s * 5.0), h1(s * 7.0)) - 0.5) * (gl_VertexID < uRocks ? 0.030 : 0.022) * length(v);
@@ -114,11 +119,16 @@ void main() {
       v += 0.5 * dt * acc(x, v); x += dt * v; v += 0.5 * dt * acc(x, v);
     }
     float r = length(x);
-    // Gas that meets the disk is dragged round with it and slowly sinks.
-    float k = (gl_VertexID < uRocks ? 0.012 : 0.055) * exp(-x.y * x.y * 0.8) * smoothstep(15.0, 7.0, r) * smoothstep(1.4, 3.0, r) * (0.3 + s);
+    // Gas that comes down on the disk runs into it (as in stream.js): it is
+    // turned along it, dragged round with it, sinks, and is soon part of it.
+    float rock = gl_VertexID < uRocks ? 1.0 : 0.0, low = exp(-x.y * x.y * 0.9) * smoothstep(16.0, 12.5, r) * smoothstep(1.2, 1.9, r) * smoothstep(0.1, 0.6, age);
+    float kh = 1.0 - exp(-uDt * mix(0.42, 0.10, rock) * low * (1.0 + 2.5 * smoothstep(5.0, 2.0, r))), y2 = v.y * v.y; v.y -= (v.y + x.y * 0.10) * kh;
+    v.xz *= sqrt(1.0 + 0.75 * max(y2 - v.y * v.y, 0.0) / max(dot(v.xz, v.xz), 1e-3));
+    float k = mix(0.055, 0.012, rock) * (0.24 * smoothstep(1.5, 5.0, age) + 0.76 * low) * smoothstep(1.4, 3.0, r) * (0.5 + s) * smoothstep(26.0, 14.0, r);
     vec3 orb = vec3(x.z, 0.0, -x.x) / max(length(x.xz), 0.1) * sqrt(0.5 / max(r - 1.5, 0.5));
-    orb -= x / r * 0.045;
+    orb -= x / r * 0.030; orb.y = -x.y * 0.05;
     v += (orb - v) * (1.0 - exp(-k * uDt));
+    age += uDt * 0.24 * low * smoothstep(0.07, 0.015, abs(v.y)) * (1.0 - rock);
     if (r < 1.04) age = -1.0;
   } else {
     x += v * uDt * 0.8;
@@ -384,7 +394,7 @@ export function createFeed(gl, isMobile) {
 
   const MAX = isMobile ? 9000 : 26000;   // loose gas, at most (typed words use all of it)
   const GAS = isMobile ? 4200 : 11000;   // for a body
-  const ROCKS = isMobile ? 220 : 520;    // pieces of rock: the first slots of a pool
+  const ROCKS = isMobile ? 480 : 1500;    // pieces of rock: the first slots of a pool
   const SPARKS = isMobile ? 900 : 2600;  // of the gas, how many also show as bright threads
   function makePool() {
     const st = [gl.createBuffer(), gl.createBuffer()], fixed = gl.createBuffer(), N = MAX + ROCKS;
@@ -434,7 +444,7 @@ export function createFeed(gl, isMobile) {
   function see(x) {
     const r0 = len(cam.pos), h = mul(cam.pos, -1 / r0), d = norm(add(x, cam.pos, -1));
     const c = Math.min(1, Math.max(-1, dot(d, h))), b = Math.acos(c), e = norm(add(d, h, -c));
-    const behind = Math.max(dot(x, h), 0);
+    const behind = 0.5 * (dot(x, h) + len(x));
     let th = 0.5 * (b + Math.sqrt(b * b + (8 * behind) / (r0 * (r0 + behind))));
     th = (th ** 4 + (edge() * smooth(-1, 1.6, dot(x, h))) ** 4) ** 0.25;
     th = 2 * Math.atan(cam.ab * Math.tan(Math.min(th, 3) / 2));
@@ -452,8 +462,8 @@ export function createFeed(gl, isMobile) {
   // swings round close in, and the plane it does so in is turned towards us as
   // far as its start allows, so the stream it leaves can be seen going round.
   // h: angular momentum per mass; under 2 it goes straight in.
-  function swing(x, h) {
-    const r = len(x), rh = mul(x, 1 / r); let n = norm(add(mul(cam.pos, 1 / len(cam.pos)), [0, 1, 0], 0.55)); // with the disk's turning
+  function swing(x, h, flat = 1.25) {
+    const r = len(x), rh = mul(x, 1 / r); let n = norm(add(mul(cam.pos, 1 / len(cam.pos)), [0, 1, 0], flat)); // with the disk's turning, and not far out of its plane
     n = norm(add(n, rh, -dot(n, rh)));
     const vt = h / r;
     return add(mul(rh, -Math.sqrt(Math.max(1 / r - vt * vt * (1 - 1 / r) - 0.020, 0.002))), cross(n, rh), vt);
@@ -487,19 +497,21 @@ export function createFeed(gl, isMobile) {
   function piecesOf(B, R, rel) {
     if (!B.rock) return [];
     const out = [];
-    if (B.kind === 1) plateSeeds.forEach((d, i) => out.push({ o: mul(d, R * 0.93), rel: rel[i], R: R * (0.05 + 0.13 * Math.random() ** 1.6), heat: rand(1.0, 0.35) }));
-    const n = B.kind === 1 ? ROCKS : ROCKS >> 1;
+    if (B.kind === 1) plateSeeds.forEach((d, i) => out.push({ o: mul(d, R * 0.93), rel: rel[i], R: R * (0.022 + 0.110 * Math.random() ** 3.4), heat: rand(1.0, 0.35) }));
+    const n = B.kind === 1 ? ROCKS : ROCKS >> 3;
     while (out.length < n) {
       const i = (Math.random() * PLATES) | 0, deep = Math.random() < 0.35, d = norm(add(plateSeeds[i], ballPoint(), 0.22)), t = Math.random();
       out.push({ o: mul(d, R * (deep ? rand(0.85, 0.3) : rand(0.99, 0.88))), rel: Math.min(1, Math.max(0, deep ? rand(0.35) : rel[i] + rand(0.04, -0.06))),
-        R: R * (B.kind === 1 ? 0.013 + 0.055 * t ** 3 : 0.05 + 0.25 * t ** 3), heat: Math.random() < (deep ? 0.6 : 0.2) ? rand(1.2, 0.7) : rand(0.4) * (B.kind === 1 ? 1 : 0) });
+        R: R * (B.kind === 1 ? 0.0045 + 0.060 * t ** 7 : 0.05 + 0.25 * t ** 3), heat: Math.random() < (deep ? 0.6 : 0.2) ? rand(1.2, 0.7) : rand(0.4) * (B.kind === 1 ? 1 : 0) });
     }
     return out;
   }
 
   function launch(type, x, opt = {}) {
     const B = BODIES[type], D = len(add(x, stand(), -1)), R = B.size * D * (opt.scale || 1) * cam.big;
+    // Made now: making one halfway through a frame would spoil that frame.
     if (type !== 'hole') bodies.surface(type);
+    if (type === 'giant') bodies.surface('star'); // its core
     const rel = plateSeeds.map(() => 0.18 + 0.80 * Math.random());
     const body = { type, B, x, v: swing(x, B.compact ? 1.93 : 2.34), quick: !B.stream, R, age: 0, seed: Math.random(), melt: opt.melt || 0, min: 99, done: false, spin: rand(6.28), rel, gone: new Float32Array(PLATES * 4) };
     const n = 0;
@@ -531,15 +543,19 @@ export function createFeed(gl, isMobile) {
     const big = cam.aspect > 0.9, x = big ? spot(0.66, 0.42, 0.24) : spot(0.72, 0.08, -0.66), D = len(add(x, stand(), -1)), half = D * cam.far;
     // Fit the width: long lines get smaller letters.
     const wide = Math.min(half * cam.aspect * (big ? 0.85 : 1.25), (half * 0.30 * L.w) / 120), k = wide / L.w;
-    const view = facing(), body = { type: 'word', x, v: swing(x, 2.36), quick: true, R: wide / 2, age: 0, seed: 0, melt: 0, min: 99, done: false };
+    const view = facing(), body = { type: 'word', x, v: swing(x, 2.36, 0.9), quick: true, R: wide / 2, age: 0, seed: 0, melt: 0, min: 99, done: false };
     const c0 = [1.0, 0.80, 0.56];
     fill(MAX, () => {
       const i = L.ink[(Math.random() * L.ink.length) | 0], px = (i % L.w) + Math.random() - L.w / 2, py = L.h / 2 - ((i / L.w) | 0) - Math.random();
       const r = L.d[i * 4] / 255, gg = L.d[i * 4 + 1] / 255, b = L.d[i * 4 + 2] / 255, white = r > 0.97 && gg > 0.97 && b > 0.97;
       const o = add(add(mul(view.right, px * k), view.up, py * k), view.f, rand(1, -1) * 2.5 * k);
-      return { x, o, rel: rand(1), c: white ? mul(c0, rand(1.15, 0.8)) : [r * r, gg * gg, b * b] };
+      return { x, o, rel: rand(1, 0.38), c: white ? mul(c0, rand(1.15, 0.8)) : [r * r, gg * gg, b * b] };
     }, body, { sparkSize: 1.5 * k * (isMobile ? 1.6 : 1), gain: 0.13 * (isMobile ? 1.8 : 1), len: 0.8, visible: 1, soft: 12.5,
       pour: 1, size: 4.2 * k, R: 40 * k, hot: 0.9, mass: (3 * 2.8 * L.ink.length) / (Math.min(MAX, GAS * 1.4) * 1600) });
+    body.trace = Array.from({ length: TRACE }, () => {
+      const i = L.ink[(Math.random() * L.ink.length) | 0], q = rand(1, 0.38);
+      return { o: add(mul(view.right, ((i % L.w) - L.w / 2) * k), view.up, (L.h / 2 - ((i / L.w) | 0)) * k), rel: q, x: null, v: null, age: 0, in: 0 };
+    });
     S.last = text; S.eaten.push(text);
     S.busy = Math.max(S.busy, 15);
   };
@@ -553,7 +569,7 @@ export function createFeed(gl, isMobile) {
   S.collide = (a, b) => {
     if (!cam) return;
     programs();
-    const A = BODIES[a], B = BODIES[b], wide = cam.aspect > 0.9, x = wide ? spot(0.64, 0.36, 0.26) : spot(0.70, 0.16, -0.63), D = len(add(x, stand(), -1)), k = 0.80 * D * cam.big;
+    const A = BODIES[a], B = BODIES[b], wide = cam.aspect > 0.9, x = wide ? spot(0.74, 0.48, 0.25) : spot(0.76, 0.30, -0.66), D = len(add(x, stand(), -1)), k = 0.80 * D * cam.big;
     const Ra = A.size * k, Rb = B.size * k, ma = Ra ** (A.compact ? 1 : 2) * (A.compact ? 30 : 1), mb = Rb ** (B.compact ? 1 : 2) * (B.compact ? 30 : 1);
     // Two compact bodies spiral together, faster and faster, as they lose
     // energy to gravitational waves: separation ∝ (time left)^¼.
@@ -590,12 +606,12 @@ export function createFeed(gl, isMobile) {
       const n = Math.round(GAS * 1.4), hot = Math.max(...src.map(([q]) => q.hot), 0.5);
       fill(n, (i) => {
         const [q, p, r] = src[few >= 0 ? (i % 12 ? 1 - few : few) : i % src.length], o = ballPoint(), t = Math.random(), blue = kilo && t < 0.4, g = gasOf(q, o);
-        // Struck, even cold gas glows.
-        const c = blue ? [0.45, 0.65, 1] : kilo ? [1, 0.3, 0.12] : q.hot > 0.3 ? g : [Math.max(g[0], 0.55) * 1.25, g[1] * rand(0.95, 0.6), g[2] * rand(0.7, 0.35)];
+        // Struck, even cold gas glows, in the same oranges as the disk.
+        const c = blue ? [0.45, 0.65, 1] : kilo ? [1, 0.3, 0.12] : q.hot > 0.3 ? g : [0.80 + 0.2 * g[0], rand(0.50, 0.35) + 0.08 * g[1], rand(0.20, 0.11) + 0.04 * g[2]];
         return { ...spray(o, r, p), o: mul(o, r), c };
       }, null, { size: R * (isMobile ? 0.30 : 0.23), sparkSize: 0.013 * Math.sqrt(R / 1.2 + 0.2) * (isMobile ? 1.5 : 1), gain: 0.22 * (isMobile ? 1.7 : 1), len: 0.8, life: 8.5, well: { m: 0.02 + 0.05 * R },
         pour: 1, R, hot, mass: 22 / n, sparks: SPARKS }, rocks);
-      flashes.push({ x, t: 0, power, glow: kilo ? [0.55, 0.7, 1] : A.power > B.power ? A.glow : B.glow, size: D * (0.5 + 0.25 * power), solid: !A.compact && !B.compact });
+      flashes.push({ x, t: 0, power, glow: kilo ? [0.55, 0.7, 1] : !A.T && !B.T && !A.compact && !B.compact ? [1, 0.66, 0.34] : A.power > B.power ? A.glow : B.glow, size: D * (0.5 + 0.25 * power), solid: !A.compact && !B.compact });
     }
     if (c.spiral || both) { wave = { x, t: 0, amp: both ? 0.075 : 0.045 }; S.shake = 1; } else S.shake = 0.45 * power;
     launch(kept, x, { melt: kept === 'hole' ? 0 : 1, scale: kept === 'hole' ? 1.0 : 0.72 });
@@ -604,12 +620,43 @@ export function createFeed(gl, isMobile) {
     body.hold = 1.4;
   }
 
+  // What it leaves in the disk, by how bright and how big it was.
+  const settled = createSettled(gl);
+  const landing = (b) => (x, z, w) => settled.add(x, z, w * LAND * (b.B.kind === 4 ? 0.09 : 0.30 + 0.70 * b.B.power));
+  const TRACE = isMobile ? 60 : 120, ramp = (a, b, q) => { const w = Math.min(1, Math.max(0, (q - a) / (b - a))); return w * w * (3 - 2 * w); };
+  // Follows a few grains the way STEP_VS does all of them, and lands their share.
+  function trace(b, soft, h, dt) {
+    for (const q of b.trace) {
+      if (q.in >= 1) continue;
+      if (!q.v) {
+        const rc = len(b.x), al = dot(q.o, b.x) / Math.max(rc, 0.01); q.x = add(b.x, q.o);
+        if (!(b.done || b.min < soft * 0.34 || rc - al * 1.4 < soft * (0.36 + 0.64 * q.rel))) continue;
+        q.v = b.v.slice();
+      }
+      q.age += dt;
+      for (let i = 0; i < 4; i++) {
+        const acc = () => { const r2 = Math.max(dot(q.x, q.x), 0.6), L = cross(q.x, q.v); return mul(q.x, (-0.5 / (r2 * Math.sqrt(r2))) * (1 + (3 * dot(L, L)) / r2)); }, s = h / 4;
+        q.v = add(q.v, acc(), s / 2); q.x = add(q.x, q.v, s); q.v = add(q.v, acc(), s / 2);
+      }
+      const r = len(q.x), y = q.x[1]; if (r < 1.1) { q.in = 1; continue; }
+      const low = Math.exp(-y * y * 0.9) * ramp(16, 12.5, r) * ramp(1.2, 1.9, r) * ramp(0.1, 0.6, q.age), y2 = q.v[1] ** 2; q.v[1] -= (q.v[1] + y * 0.10) * (1 - Math.exp(-h * 0.42 * low * (1 + 2.5 * ramp(5, 2, r))));
+      const f = Math.sqrt(1 + (0.75 * Math.max(y2 - q.v[1] ** 2, 0)) / Math.max(q.v[0] ** 2 + q.v[2] ** 2, 1e-3)); q.v[0] *= f; q.v[2] *= f;
+      const k = 1 - Math.exp(-h * 0.055 * (0.24 * ramp(1.5, 5, q.age) + 0.76 * low) * ramp(1.4, 3, r) * ramp(26, 14, r)), sp = Math.sqrt(0.5 / Math.max(r - 1.5, 0.5)) / Math.max(Math.hypot(q.x[0], q.x[2]), 0.1);
+      const orb = [q.x[2] * sp - (q.x[0] / r) * 0.03, -y * 0.05, -q.x[0] * sp - (q.x[2] / r) * 0.03]; q.v = add(q.v, add(orb, q.v, -1), k);
+      const was = q.in; q.in = Math.min(1, q.in + h * 0.024 * low * ramp(0.07, 0.015, Math.abs(q.v[1])));
+      if (q.in > was && r > 2.6) { settled.add(q.x[0], q.x[2], ((q.in - was) * LAND * 0.55) / TRACE); S.flare = Math.min(1.6, S.flare + ((q.in - was) * 1.1) / TRACE); }
+    }
+  }
+  let whirl = 8; // how fast the disk's clock runs for what has landed
+  Object.defineProperty(S, 'settled', { get: () => settled.tex });
+  S.landed = () => settled.most;
   S.pools = () => pools;
   S.probe = () => { const p = (pools || []).find((q) => q.stream); if (!p) return ''; const s = p.stream; return `r ${len(p.body.x).toFixed(1)} rate ${rate.toFixed(1)} fed ${(s.got || 0).toFixed(2)} flare ${S.flare.toFixed(2)}`; };
   S.update = (dt, c, t) => {
     cam = c; time = t;
     S.busy = Math.max(0, S.busy - dt); S.shake = Math.max(0, S.shake - dt * 1.1);
     S.flare *= Math.exp(-dt * 0.55);
+    whirl += ((S.busy > 2 ? rate : 4) - whirl) * (1 - Math.exp(-dt * 0.8)); settled.step(dt, whirl);
     S.active = false;
     if (clash) {
       S.active = true;
@@ -627,7 +674,7 @@ export function createFeed(gl, isMobile) {
     if (wave && (wave.t += dt) > 3.2) wave = null;
     { // The clock follows the newest body; once it is gone, the disk's own pace.
       const lead = (pools || []).map((p) => p.body).filter((b) => b).sort((a, b) => a.age - b.age)[0];
-      if (lead && !cam.white) { const q = lead.str, want = lead.quick ? Math.min(13, sweep(len(lead.x))) : q ? (q.free ? Math.max(sweep(len(lead.x)), Math.min(13, 8 + q.age * 0.8)) : sweep(len(lead.x))) : lead.done ? 5 : pace(len(lead.x)); rate = lead.age < 0.05 ? want : rate + (want - rate) * (1 - Math.exp(-dt * 2.5)); }
+      if (lead && !cam.white) { const q = lead.str, want = lead.quick ? Math.min(13, sweep(len(lead.x))) : q ? (q.free ? Math.min(Math.max(sweep(len(lead.x)), Math.min(13, 8 + q.age * 0.8)), 13 - 4.5 * (q.got || 0)) : sweep(len(lead.x))) : lead.done ? 5 : pace(len(lead.x)); rate = lead.age < 0.05 ? want : rate + (want - rate) * (1 - Math.exp(-dt * 2.5)); }
     }
     for (const p of pools || []) {
       if (!p.n && !p.body) continue;
@@ -637,9 +684,10 @@ export function createFeed(gl, isMobile) {
       const b = p.body;
       p.sim = dt * rate; if (p.torn >= 0) p.torn += dt;
       if (!b) continue;
-      b.age += dt; b.spin += dt * (SPIN[b.B?.kind] ?? 0);
+      b.age += dt; if (!b.str?.free) b.spin += dt * (SPIN[b.B?.kind] ?? 0); // once torn, each part keeps its place in the stream
+      if (b.trace && p.sim > 0) trace(b, p.soft, p.sim, dt);
       if (b.hold > 0) { b.hold -= dt; p.sim = 0; if (p.stream) streams.step(p.stream, b, 0, dt, true); continue; }
-      if (b.done) { p.gone = (p.gone || 0) + dt; if (p.stream) { streams.step(p.stream, b, p.sim, dt); S.flare = Math.min(1.6, S.flare + p.stream.fed * 3.2 * b.B.power); } continue; }
+      if (b.done) { p.gone = (p.gone || 0) + dt; if (p.stream) { streams.step(p.stream, b, p.sim, dt, false, landing(b)); S.flare = Math.min(1.6, S.flare + p.stream.fed * 2.5 * b.B.power); } continue; }
       // The body's own path, in small steps.
       const N = 12, h = p.sim / N;
       for (let i = 0; i < N; i++) {
@@ -648,8 +696,8 @@ export function createFeed(gl, isMobile) {
         if (dot(b.x, b.x) < 1.21) { b.done = true; break; }
       }
       const r = len(b.x); b.min = Math.min(b.min, r);
-      if (p.stream) { streams.step(p.stream, b, p.sim, dt); S.flare = Math.min(1.6, S.flare + p.stream.fed * 3.2 * b.B.power); }
-      const pw = b.B ? b.B.power : 0.35;
+      if (p.stream) { streams.step(p.stream, b, p.sim, dt, false, landing(b)); S.flare = Math.min(1.6, S.flare + p.stream.fed * 2.5 * b.B.power); }
+      const pw = !b.B ? 0.35 : b.B.kind === 3 ? 0.3 : b.B.power; // a neutron star goes in whole: next to nothing is left to glow
       if (b.min < 4 && !b.fed && !p.stream) { b.fed = 1; }
       if (b.fed && b.fed < 2) { S.flare = Math.min(1.6, S.flare + dt * 1.3 * pw); b.fed += dt; }
       if (b.done && b.type === 'hole') { wave = { x: [0, 0, 0], t: 0, amp: 0.06 }; S.shake = 1; S.flare = 1.3; }
@@ -670,7 +718,8 @@ export function createFeed(gl, isMobile) {
     const r = len(x), k = smooth(5, 24, r), s = see(x), o = see([0, 0, 0]);
     let d = add(add(mul(x, -1 / r), cam.f, -1.05 * k), cam.right, (o.x < s.x ? -0.35 : 0.35) * k);
     d = norm(add(d, cam.up, 0.30 * k));
-    return { d, c: mul([1.0, 0.78, 0.56], 1.25 + 1.5 * smooth(16, 4, r)) };
+    const n = smooth(17, 5.5, r); // the closer, the more of the sky the disk fills: brighter, and its own orange
+    return { d, c: mul([1.0, 0.80 - 0.23 * n, 0.60 - 0.31 * n], 1.25 + 0.65 * n) };
   }
   function drawBody(type, B, x, R, o) {
     const s = see(x); if (s.z < 0.08) return;
@@ -680,22 +729,44 @@ export function createFeed(gl, isMobile) {
     // Axes for the line of sight to this body, so it is seen from where we are.
     const F = norm(add(x, cam.pos, -1)), Rt = norm(cross(F, cam.up)), U = cross(Rt, F);
     let ax = [dot(toHole, Rt), dot(toHole, U)]; const across = Math.hypot(...ax); ax = across > 1e-3 ? mul([...ax, 0], 1 / across).slice(0, 2) : [1, 0];
-    const L = o.light || lightOn(x), pull = o.pull || 1, reach = REACH[B.kind] * (B.kind === 1 ? 1 + 0.2 * (o.tide || 0) / TIDE_MAX : 1);
+    const L = o.light || lightOn(x), pull = o.pull || 1, reach = REACH[B.kind] * (B.kind === 1 ? 1 + 0.48 * smooth(0, 0.2, o.melt || 0) : 1);
     gl.uniform2f(u.uAt, s.x, s.y); gl.uniform2fv(u.uAxis, ax);
     gl.uniform2f(u.uLong, 1 + (pull * (1 + (0.3 * (o.tide || 0)) / TIDE_MAX) - 1) * across, 1);
     gl.uniform1f(u.uRad, rad); gl.uniform1f(u.uPad, reach); gl.uniform1f(u.uAsp, cam.aspect); gl.uniform1i(u.uKind, B.kind);
     gl.uniform3fv(u.uR, Rt); gl.uniform3fv(u.uU, U); gl.uniform3fv(u.uF, F); gl.uniform3fv(u.uHole, toHole);
-    gl.uniform3fv(u.uGlow, B.glow); gl.uniform3fv(u.uSun, L.d); gl.uniform3fv(u.uSunC, L.c);
-    gl.uniform1f(u.uT, B.T || 5000); gl.uniform1f(u.uTide, o.tide || 0); gl.uniform1f(u.uPull, pull); gl.uniform1f(u.uSoft, o.soft || 0); gl.uniform1f(u.uErode, o.erode || 0);
-    gl.uniform1f(u.uTime, time); gl.uniform1f(u.uSeed, o.seed); gl.uniform1f(u.uSpin, o.spin || 0); gl.uniform1f(u.uMelt, o.melt || 0); gl.uniform1f(u.uRing, o.ring ?? 1);
+    gl.uniform3fv(u.uSun, L.d); gl.uniformMatrix3fv(u.uFrame, false, o.frame || STILL);
+    gl.uniform1f(u.uTide, o.tide || 0); gl.uniform1f(u.uPull, pull); gl.uniform1f(u.uSoft, o.soft || 0); gl.uniform1f(u.uErode, o.erode || 0);
+    gl.uniform1f(u.uSeed, o.seed); gl.uniform1f(u.uRing, o.ring ?? 1);
     gl.uniform1f(u.uAlpha, o.alpha); gl.uniform1f(u.uDim, (o.dim ?? 1) * hidden(x)); gl.uniform1f(u.uPx, Math.min(0.2, 1.2 / Math.max(rad * cam.h * 0.5, 1)));
-    const away = [s.x - hole.x, s.y - hole.y], al = Math.hypot(...away) || 1; gl.uniform2f(u.uTail, away[0] / al, away[1] / al);
-    gl.uniform4fv(u['uGone[0]'], o.gone || NONE);
-    const c = bodies.surface(type);
-    bind(u.uA, 0, gl.TEXTURE_CUBE_MAP, c.a); bind(u.uB, 1, gl.TEXTURE_CUBE_MAP, c.b); bind(u.uId, 2, gl.TEXTURE_CUBE_MAP, c.id || c.a); bind(u.uN, 3, gl.TEXTURE_3D, bodies.noise());
+    if (B.kind === 4) {
+      // Its tails lie straight away from the light in space, so from some places
+      // they are seen short; the dust lags behind the way it is going.
+      const f = see(add(x, mul(x, 1 / r), R * 9)), away = [f.x - s.x, f.y - s.y], al = Math.hypot(...away) || 1e-6, T = mul([...away, 0], 1 / al), short = Math.min(1.1, Math.max(0.22, al / (rad * 9)));
+      const g = o.v ? see(add(x, norm(o.v), R * 4)) : s, go = [g.x - s.x, g.y - s.y], gl_ = Math.hypot(...go) || 1e-6, [ion, dust, wide, long] = o.bit || [1, 1, 1, 1];
+      gl.uniform2f(u.uTail, T[0], T[1]); gl.uniform1f(u.uBend, (go[0] * T[1] - go[1] * T[0]) / Math.max(gl_, rad * 1.5)); gl.uniform4f(u.uBit, ion, dust, wide, long * short);
+    }
+    under(u, x);
+    skin(u, type, B, { ...o, light: L.c });
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+  // The disk also lights things from below, or from above if they are under it.
+  function under(u, x) {
+    const r = len(x), k = 0.50 * smooth(17, 4.5, r) / (1 + (x[1] / 5) ** 2);
+    gl.uniform3f(u.uDown, 0, -Math.tanh(x[1] / 0.6), 0); gl.uniform3f(u.uDownC, k, 0.40 * k, 0.13 * k);
+  }
   const NONE = new Float32Array(PLATES * 4);
+  // The least turn that takes direction a to b, as the columns of a matrix.
+  function turn(a, b) {
+    const [x, y, z] = cross(a, b), c = dot(a, b), q = 1 / Math.max(1 + c, 0.02);
+    return [1 - (y * y + z * z) * q, z + x * y * q, -y + x * z * q, -z + x * y * q, 1 - (x * x + z * z) * q, x + y * z * q, y + x * z * q, -x + y * z * q, 1 - (x * x + y * y) * q];
+  }
+  const STILL = [1, 0, 0, 0, 1, 0, 0, 0, 1], SKIN = new Set([0, 1, 2, 6]);
+  function skin(u, type, B, o) { // what the shared surfaces need
+    const c = bodies.surface(type);
+    bind(u.uA, 2, gl.TEXTURE_CUBE_MAP, c.a); bind(u.uB, 3, gl.TEXTURE_CUBE_MAP, c.b); bind(u.uId, 4, gl.TEXTURE_CUBE_MAP, c.id || c.a); bind(u.uN, 1, gl.TEXTURE_3D, bodies.noise());
+    gl.uniform3fv(u.uGlow, B.glow); gl.uniform3fv(u.uSunC, o.light); gl.uniform1f(u.uT, B.T || 5000); gl.uniform1f(u.uTime, time);
+    gl.uniform1f(u.uSpin, o.spin || 0); gl.uniform1f(u.uMelt, o.melt || 0); gl.uniform4fv(u['uGone[0]'], o.gone || NONE);
+  }
   // How much of something on the far side of the disk shows through it.
   function hidden(p) {
     const y = cam.pos[1]; if (y * p[1] >= 0) return 1;
@@ -758,10 +829,15 @@ export function createFeed(gl, isMobile) {
       gl.useProgram(P.stream.p); u = P.stream.u; camera(u); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const h = see([0, 0, 0]);
       gl.uniform1f(u.uH, target.h); gl.uniform1f(u.uCount, streams.N); gl.uniform2f(u.uHoleAt, h.x * cam.aspect, h.y); gl.uniform1f(u.uShadow, Math.tan(2 * Math.atan(cam.ab * Math.tan(edge() / 2))) / cam.tanHalf);
-      gl.uniform1f(u.uTime, time);  bind(u.uN, 1, gl.TEXTURE_3D, bodies.noise());
+      
       for (const p of flows) {
         const s = p.stream; streams.pack(s, cam.pos); bind(u.uD, 0, gl.TEXTURE_2D, s.tex);
-        gl.uniform1i(u.uKind, s.kind); gl.uniform3fv(u.uKey, mul([1.5, 1.12, 0.80], s.kind === 2 ? 0.8 : 1)); gl.uniform1f(u.uTau, s.tau); gl.uniform1f(u.uSeed, s.seed); gl.uniform1f(u.uGap, (2 * s.R) / streams.N); gl.uniform1f(u.uIn, 1 - smooth(p.life - 1, p.life + 2.5, p.t));
+        gl.uniform1i(u.uKind, s.kind); gl.uniform3fv(u.uKey, s.kind === 4 ? [1.5, 1.12, 0.80] : s.kind === 1 ? [1.62, 1.08, 0.68] : [1.75, 1.02, 0.54]); gl.uniform1f(u.uTau, s.tau); gl.uniform1f(u.uSeed, s.seed); gl.uniform1f(u.uGap, (2 * s.R) / streams.N); gl.uniform1f(u.uIn, 1 - smooth(p.life - 1, p.life + 2.5, p.t));
+        // For a while the gas still carries the surface it had.
+        const b = p.body, on = SKIN.has(b.B.kind) && s.pull < 9; b.from ||= s.axis;
+        gl.uniform1i(u.uSkin, on ? 1 : 0); gl.uniform3fv(u.uAxis0, b.from);
+        skin(u, b.type, b.B, { light: lightOn(b.x).c, spin: b.spin, melt: b.melting, gone: b.gone });
+        under(u, b.x);
         for (const second of [1, 0]) { gl.uniform1f(u.uSecond, second); streams.draw(s); }
       }
     }
@@ -780,34 +856,44 @@ export function createFeed(gl, isMobile) {
       }
     }
     for (const p of live) {
-      const b = p.body; if (!b || !b.B || (b.done && b.type !== 'hole')) continue;
+      const b = p.body; if (!b || !b.B || (b.done && b.type !== 'hole' && !(b.B.kind === 3 && p.gone < 1.5))) continue;
       const st = p.stream, r = Math.min(len(b.x), b.min), soft = st ? st.rt * 0.8 : b.B.soft, rock = b.B.kind === 1, held = b.hold > 0;
-      const a = st ? (held ? 1 : smooth(st.rt * 0.58, st.rt * 0.80, b.min) * (st.free ? 1 - smooth(7, 15, st.age) : 1)) : b.type === 'hole' ? (b.done ? 0 : 1) : held ? 1 : b.B.kind === 4 ? smooth(2.2, 7, b.min) : smooth(soft * (rock ? 0.42 : 0.35), soft * (rock ? 0.60 : 0.52), b.min);
+      const skinned = st && SKIN.has(b.B.kind), melting = b.type === 'hole' ? 0 : Math.max(b.melt * Math.exp(-b.age * 0.2), (rock ? 1 : 0.6) * smooth(soft * 1.9, soft * 0.75, r)); b.melting = melting;
+      const a = skinned ? (held || !st.free ? 1 : 1 - smooth(0.0, 0.5, st.age)) : b.B.kind === 3 ? Math.exp(-(p.gone || 0) * 4) : st ? (held ? 1 : smooth(st.rt * 0.58, st.rt * 0.80, b.min) * (st.free ? 1 - smooth(7, 15, st.age) : 1)) : b.type === 'hole' ? (b.done ? 0 : 1) : held ? 1 : b.B.kind === 4 ? smooth(2.2, 7, b.min) : smooth(soft * (rock ? 0.42 : 0.35), soft * (rock ? 0.60 : 0.52), b.min);
       if (rock && !held) {
         // Which plates have come away: the same test the pieces themselves use.
         const rc = len(b.x), h = mul(b.x, 1 / rc);
-        b.rel.forEach((rel, i) => { const al = dot(unspin(plateSeeds[i], b.spin), h) * b.R * 0.93; if (b.min < soft * 0.34 || rc - al * 1.4 < soft * (0.36 + 0.64 * rel)) b.gone[i * 4 + 3] = 1; });
+        b.rel.forEach((rel, i) => { const al = dot(unspin(plateSeeds[i], b.spin), h) * b.R * 0.93; if (b.min < soft * 0.34 || rc - (Math.abs(al) * 1.25 - al * 0.3) < soft * (0.36 + 0.64 * rel)) b.gone[i * 4 + 3] = 1; });
       }
-      if (a > 0.01) drawBody(b.type, b.B, b.x, b.R * (b.type === 'hole' ? smooth(1.1, 2.2, r) * 0.999 + 0.001 : 1), {
-        alpha: a * (b.melt || held ? 1 : smooth(0, 0.9, b.age)), seed: b.seed, spin: b.spin, gone: b.gone, pull: st ? Math.min(st.pull, 3) : p.pull || 1, tide: st ? TIDE_MAX * Math.min(1, (st.rt * 1.08 / r) ** 3) * smooth(st.rt * 0.8, st.rt * 1.05, r) * (held ? 0 : 1) : p.tide, toward: st && !held ? st.axis : undefined, dim: Math.pow(Math.max(0, 1 - 1 / Math.max(r, 1)), 0.8),
-        soft: held || st ? 0 : rock ? smooth(soft * 0.80, soft * 0.45, r) : smooth(soft * 1.0, soft * 0.70, r), erode: held || st ? 0 : smooth(soft * 0.98, soft * 0.40, r) * 0.9,
-        ring: b.melt ? 0 : smooth(soft * 0.52, soft * 1.30, b.min), melt: b.type === 'hole' ? 0 : Math.max(b.melt * Math.exp(-b.age * 0.2), (rock ? 1 : 0.6) * smooth(soft * 1.9, soft * 0.75, r)) });
+      // Seen from out here nothing crosses the horizon: a neutron star seems to
+      // stop just above it, reddens as its light climbs out, and goes dark.
+      const red = b.B.kind === 3 ? smooth(2.7, 1.15, r) : 0, look = red ? { ...b.B, glow: [0.55 + 0.45 * red, 0.74 - 0.46 * red, 1 - 0.94 * red] } : b.B;
+      if (a > 0.01) drawBody(b.type, look, b.x, b.R * (b.type === 'hole' ? smooth(1.1, 2.2, r) * 0.999 + 0.001 : 1), {
+        alpha: a * (b.melt || held ? 1 : smooth(0, 0.9, b.age)), v: b.v, seed: b.seed, spin: b.spin, gone: b.gone, frame: b.from ? turn(st.axis, b.from) : undefined, pull: st ? Math.min(st.pull, 3.4) : b.B.compact ? 1 : p.pull || 1, tide: st ? TIDE_MAX * Math.min(1, (st.rt * 1.08 / r) ** 3) * smooth(st.rt * 0.8, st.rt * 1.05, r) * (held ? 0 : 1) : p.tide, toward: st && !held ? st.axis : undefined, dim: Math.pow(Math.max(0, 1 - 1 / Math.max(r, 1)), b.B.kind === 3 ? 1.1 : 0.8),
+        soft: held || st || b.B.compact ? 0 : rock ? smooth(soft * 0.80, soft * 0.45, r) : smooth(soft * 1.0, soft * 0.70, r), erode: held || st || b.B.compact ? 0 : smooth(soft * 0.98, soft * 0.40, r) * 0.9,
+        ring: b.melt ? 0 : smooth(soft * 0.52, soft * 1.30, b.min), melt: melting });
     }
     for (const p of live) {
       const st = p.stream, b = p.body; if (!st?.free || !b || b.hold > 0) continue;
       if (b.B.kind === 6) {
         // The giant's envelope is gone; its core, small and dense, is not torn.
-        const r = len(b.x), a = smooth(st.rt * 0.80, st.rt * 0.60, b.min) * (b.done ? 0 : 1) * smooth(1.1, 2.5, r) * (1 - smooth(p.life - 3, p.life, p.t));
-        if (a > 0.01) drawBody('star', CORE, b.x, b.R * 0.085, { alpha: a, seed: b.seed, spin: b.spin, dim: 1.5 });
+        // It rides along in the middle of the gas that was round it.
+        const n = streams.find(st, 0), a = smooth(2.2, 4.5, st.pull) * (n.dead ? 0 : 1) * smooth(1.1, 2.5, n.r) * (1 - smooth(0.18, 0.5, n.puff)) * (1 - smooth(p.life - 3, p.life, p.t));
+        if (a > 0.01) drawBody('star', CORE, n.x, b.R * 0.045, { alpha: a, seed: b.seed, spin: b.spin, dim: 0.95 });
       } else if (b.B.kind === 4) {
         // A comet is only rubble held together by its own weak pull. It comes apart
         // into a string of pieces along its path, each with a head and tails.
-        b.bits ||= Array.from({ length: isMobile ? 6 : 10 }, (_, i, c) => ({ u: 0.94 - 1.88 * ((i + 0.5 + rand(0.32, -0.32)) / (isMobile ? 6 : 10)), size: rand(0.62, 0.28), seed: Math.random() }));
-        const inn = smooth(0, 1.1, st.age);
+        // No two are alike: a few big ones, many small, some crumbling to dust.
+        b.bits ||= Array.from({ length: isMobile ? 9 : 19 }, (_, i, c) => {
+          const n = isMobile ? 9 : 19, at = (i + 0.5 + rand(0.85, -0.85)) / n, big = Math.random() ** 2.6 * (1 - 0.5 * Math.abs(2 * at - 1));
+          return { u: Math.max(-0.95, Math.min(0.95, 0.94 - 1.88 * at)), size: 0.20 + 0.62 * big, seed: Math.random(), off: [rand(1, -1), rand(1, -1), rand(1, -1)], long: rand(1.5, 0.75), wide: rand(2.3, 1.3), dust: rand(0.85, 0.22), last: rand(1, 0) };
+        });
+        const inn = smooth(0, 1.1, st.age), apart = smooth(0, 6, st.age);
         for (const q of b.bits) {
           const n = streams.find(st, q.u); if (n.dead) continue;
-          const a = inn * smooth(1.6, 4.2, n.r) * (1 - smooth(3.5, 8.5, st.age - 2.5 * q.size)); // the ice boils away
-          if (a > 0.01) drawBody('comet', b.B, n.x, b.R * q.size * (1 - 0.45 * smooth(2, 9, st.age)), { alpha: a, seed: q.seed, spin: b.spin + q.seed * 6, dim: 0.62 * Math.pow(Math.max(0, 1 - 1 / Math.max(n.r, 1)), 0.8) });
+          const gone = Math.max(smooth(2.2, 7.5, st.age - 3.2 * q.size - 2.2 * q.last), smooth(0.22, 0.80, n.puff)), a = inn * smooth(1.6, 4.2, n.r) * (1 - gone); // the ice boils away
+          if (a > 0.01) drawBody('comet', b.B, add(n.x, q.off, b.R * 2.6 * apart), b.R * q.size * (1 + 0.5 * gone), { alpha: a, seed: q.seed, spin: b.spin + q.seed * 6, v: n.v, dim: 0.62 * Math.pow(Math.max(0, 1 - 1 / Math.max(n.r, 1)), 0.8),
+            bit: [mixN(1, 0.12 + 0.55 * q.size, inn), q.dust, mixN(1, q.wide, inn), q.long / Math.sqrt(Math.max(q.size, 0.3))] });
         }
       }
     }
@@ -816,7 +902,8 @@ export function createFeed(gl, isMobile) {
     for (const p of live) {
       if (!p.rocks) continue;
       gl.uniform1f(u.uPart, part);
-      camera(u); gl.uniform1f(u.uH, target.h); gl.uniform1f(u.uTime, time); gl.uniform1f(u.uIn, 1); gl.uniform3f(u.uKey, 2.4, 1.75, 1.2);
+      camera(u); gl.uniform1f(u.uH, target.h); gl.uniform1f(u.uTime, time); gl.uniform1f(u.uIn, 1); gl.uniform3fv(u.uKey, p.body?.B ? mul(lightOn(p.body.x).c, 1.15) : [1.9, 1.2, 0.72]);
+      gl.uniform4f(u.uFrom, ...(p.body?.B ? [...p.body.x, p.body.R] : [0, 0, 0, 0]));
       bind(u.uN, 0, gl.TEXTURE_3D, bodies.noise());
       gl.bindVertexArray(p.rock[p.i]); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.rocks);
     } };
@@ -923,6 +1010,6 @@ export function createFeed(gl, isMobile) {
     }
     return bodies.warm();
   };
-  S.clear = () => { for (const p of pools || []) empty(p); clash = null; wave = null; flashes = []; S.busy = 0; S.flare = 0; };
+  S.clear = () => { for (const p of pools || []) empty(p); clash = null; wave = null; flashes = []; S.busy = 0; S.flare = 0; settled.clear(); };
   return S;
 }

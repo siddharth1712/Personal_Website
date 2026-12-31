@@ -1,8 +1,8 @@
 import { radiusAt as storyRadius, mapScroll, whiteRadius, createStory } from './story.js?v=34';
 import { createTesseract } from './tesseract.js?v=5';
-import { createFeed, BODIES } from './feed.js?v=9';
+import { createFeed, BODIES } from './feed.js?v=57';
 import { createPlasma } from './plasma.js?v=10';
-import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=7';
+import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=9';
 
 // Sagittarius A*: M = 4.3e6 solar masses.
 const RS_KM = 1.27e7;
@@ -691,6 +691,7 @@ function frame(now) {
   gl.uniform1f(u.uStarGain, params.starGain);
   gl.uniform1i(u.uMaxSteps, params.maxSteps);
   gl.uniform4fv(u['uSpots[0]'], story.spots);
+  gl.activeTexture(gl.TEXTURE0 + 5); gl.bindTexture(gl.TEXTURE_2D, feed.settled || diskTex); gl.uniform1i(u.uFedTex, 5); gl.uniform1f(u.uFed, feed.settled ? 1 : 0);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_CUBE_MAP, skyTex);
   gl.uniform1i(u.uSky, 0);
