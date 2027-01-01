@@ -1,6 +1,8 @@
-import { radiusAt as storyRadius, createStory } from './story.js?v=25';
+import { radiusAt as storyRadius, mapScroll, whiteRadius, createStory } from './story.js?v=34';
+import { createTesseract } from './tesseract.js?v=5';
+import { createFeed, BODIES } from './feed.js?v=57';
 import { createPlasma } from './plasma.js?v=10';
-import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=3';
+import { VS, SKY_FS, MAIN_FS, DOWN_FS, UP_FS, COMPOSITE_FS, TAA_FS, DISK_FS, SKYPASS_FS, RESOLVE_FS } from './shaders.js?v=9';
 
 // Sagittarius A*: M = 4.3e6 solar masses.
 const RS_KM = 1.27e7;
@@ -353,7 +355,8 @@ function pollLum() {
 }
 
 // --- Input ---------------------------------------------------------------------
-let progress = 0;
+let progress = 0; // smoothed scroll
+let depth = 0;    // progress through the fall itself (see mapScroll)
 let mx = 0, my = 0, smx = 0, smy = 0;
 addEventListener('pointermove', (e) => {
   mx = (e.clientX / innerWidth) * 2 - 1;
@@ -483,6 +486,29 @@ function scrollToProgress(p, instant) {
 }
 const story = createStory({ scrollTo: scrollToProgress, rsOverC: RS_OVER_C });
 const plasma = createPlasma(gl);
+const tess = createTesseract(gl, isMobile);
+const feed = createFeed(gl, isMobile);
+let show = 0, showFrom = 0; // 0..1: pulled back to watch something fall in
+let out = 0;                // progress out of the white hole
+// Every fall ends in another universe, with the same physics and other
+// colours. Each entry says what red, green and blue light look like there;
+// white stays white.
+const UNIVERSES = [
+  [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  [0.50, 0.13, 1.00, 0.30, 0.52, 0.00, 0.20, 0.35, 0],  // violet
+  [0.08, 0.70, 0.62, 0.32, 0.25, 0.38, 0.60, 0.05, 0],  // teal
+  [0.95, 0.16, 0.42, 0.05, 0.54, 0.28, 0, 0.30, 0.30],  // rose
+  [0.12, 0.42, 0.98, 0.38, 0.48, 0.02, 0.50, 0.10, 0],  // azure
+];
+let universe = 0;
+const palette = () => UNIVERSES[(universe + (out > 0 ? 1 : 0)) % UNIVERSES.length];
+document.getElementById('again').addEventListener('click', () => {
+  universe = (universe + 1) % UNIVERSES.length;
+  feed.clear();
+  scrollToProgress(0, true);
+});
+let touchLast = isMobile;
+addEventListener('pointerdown', (e) => { touchLast = e.pointerType === 'touch'; });
 
 // --- HUD ---------------------------------------------------------------------
 const hud = {
@@ -529,12 +555,13 @@ let ceil = Infinity, ceilT = 0; // a resolution that proved too slow, not retrie
 // frames slow, and they say nothing about how fast the GPU really is.
 let frameAvg = 16.7, minFrame = 1000, qTimer = -2, hudTimer = 0;
 const cue = document.getElementById('cue');
+const feedUI = document.getElementById('feed');
 
 let simCap = 0; // debug: pretend the browser caps the frame rate (__bh.simCap(30))
 let storyMs = 0;
 function frame(now) {
   if (simCap && now - last < 1000 / simCap - 3) { requestAnimationFrame(frame); return; }
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
   const frameMs = now - last;
   last = now;
 
@@ -544,7 +571,18 @@ function frame(now) {
   smx += (mx - smx) * (1 - Math.exp(-dt * 2.0));
   smy += (my - smy) * (1 - Math.exp(-dt * 2.0));
 
-  const r = radiusAt(progress);
+  const at = mapScroll(progress);
+  depth = at.p;
+  if (at.w > 0.01 && out <= 0.01) feed.burst(); // everything comes back out
+  if (at.w <= 0 && out > 0) feed.clear();
+  out = at.w;
+  const r = out > 0 ? whiteRadius(out) : radiusAt(depth);
+  // While something falls in, step back to see all of it. Scrolling on ends it.
+  if (feed.busy > 0 && Math.abs(target - showFrom) > 0.012) feed.busy = 0;
+  show += ((feed.busy > 0 ? 1 : 0) - show) * (1 - Math.exp(-dt * 2.2));
+  if (show < 0.002) show = 0;
+  // Distance the camera is at: the same as r unless it has stepped back.
+  const rc = show ? Math.exp(Math.log(r) + (Math.log(Math.min(48, Math.max(r, 30))) - Math.log(r)) * show) : r;
   // Free look: fling inertia, ease back on reset, smooth zoom.
   if (!drag) {
     orbit.az += orbit.vaz * dt;
@@ -564,12 +602,12 @@ function frame(now) {
 
   const el = Math.max(-EL_MAX, Math.min(EL_MAX, (params.elevation * Math.PI) / 180 + orbit.el));
   const radial = [Math.cos(el) * Math.sin(orbit.az), Math.sin(el), Math.cos(el) * Math.cos(orbit.az)];
-  const pos = radial.map((c) => c * r);
+  const pos = radial.map((c) => c * rc);
 
   // Camera choreography (in log r): watch the hole on approach, turn onto the
   // bright approaching side of the disk while passing over it, then turn to
   // look back out at the universe after the horizon.
-  const lr = Math.log(r);
+  const lr = Math.log(rc);
   const turnSide = smooth(Math.log(9), Math.log(2.6), lr);
   const turnBack = smooth(Math.log(1.5), Math.log(0.45), lr);
   // Narrow (portrait) screens: turn less, so the hole stays in view, and on
@@ -577,19 +615,27 @@ function frame(now) {
   const aspect = vpW / vpH;
   const wide = Math.min(1, aspect / 1.6);
   const phone = vpW <= 760 ? 1 : 0;
-  const yawDeg = (50 * turnSide + 45 * turnBack) * (0.45 + 0.55 * wide) + params.look;
+  // Falling into the tesseract: turn from the last of the sky to face the dark
+  // straight ahead, where it opens.
+  const ent = at.u === null ? 0 : Math.min(1, at.u + 1), face = 1 - smooth(0.02, 0.50, ent);
+  let yawDeg = (50 * turnSide + 45 * turnBack) * (0.45 + 0.55 * wide) + params.look;
   let pitchDeg = -14 * turnSide * (1 - turnBack) + params.pitch;
-  const fov = params.fovStart + (params.fovEnd - params.fovStart) * smooth(Math.log(30), Math.log(3), lr) + 12 * turnBack;
+  let fov = params.fovStart + (params.fovEnd - params.fovStart) * smooth(Math.log(30), Math.log(3), lr) + 12 * turnBack;
+  // Thrown out of the white hole: look back at it, with the text to its left.
+  if (out > 0) { fov = 50 + 45 * Math.exp(-out * 7); pitchDeg = 0; }
   // The field of view is vertical; widen it on narrow screens so the disk still
   // fits across, capped before the edges distort too much.
-  const tanHalf = Math.min(Math.tan((fov * Math.PI) / 360) * Math.pow(1 / wide, 0.6), Math.tan((57.5 * Math.PI) / 180)) * orbit.zoom;
+  const farTan = Math.tan((params.fovStart * Math.PI) / 360) * Math.pow(1 / wide, 0.6); // the view from far out, where things thrown in are watched from
+  let tanHalf = Math.min(Math.tan((fov * Math.PI) / 360) * Math.pow(1 / wide, 0.6), Math.tan((57.5 * Math.PI) / 180)) * orbit.zoom;
+  if (ent > 0) { tanHalf += (tess.tanAt(aspect, Math.min(1.25, Math.max(0.7, orbit.zoom))) - tanHalf) * smooth(0.10, 0.62, ent); yawDeg *= face; pitchDeg *= face; }
+  if (out > 0 && !phone) yawDeg = (Math.atan(0.36 * wide * tanHalf * aspect) * 180) / Math.PI * smooth(0.12, 0.5, out);
   // Phones: aim low by about a third of the half-height, so the hole sits in the
   // upper part of the screen and the text has the bottom.
-  pitchDeg -= phone * (Math.atan(0.32 * tanHalf) * 180) / Math.PI;
+  pitchDeg -= phone * face * (1 - 0.6 * show) * (Math.atan(0.32 * tanHalf) * 180) / Math.PI;
   let f = radial.map((c) => -c);
-  f = rotY(f, smx * 0.05 + (yawDeg * Math.PI) / 180);
+  f = rotY(f, smx * 0.05 * (1 - 2 * smooth(0.4, 1, ent)) + (yawDeg * Math.PI) / 180);
   let right = norm(cross(f, [0, 1, 0]));
-  f = norm(rotAxis(f, right, -smy * 0.035 + (pitchDeg * Math.PI) / 180));
+  f = norm(rotAxis(f, right, -smy * (0.035 + 0.005 * ent) + (pitchDeg * Math.PI) / 180));
   right = norm(cross(f, [0, 1, 0]));
   const up = cross(right, f);
 
@@ -598,6 +644,14 @@ function frame(now) {
   passMark('trace');
   if (tq && !prof && pendingQ.length < 4) { query = gl.createQuery(); gl.beginQuery(tq.TIME_ELAPSED_EXT, query); }
 
+  // Inside the horizon: the tesseract. Once it fills the view, the black hole
+  // is not traced at all.
+  const down = radial.map((c) => -c), across = norm(cross(down, [0, 1, 0]));
+  tess.update(at.u, { hole: { r: rc, tan: tanHalf, right, up, f, across, over: cross(across, down), down }, time: (now - t0) / 1000, mx: smx, my: smy, aspect: vpW / vpH, phone: vpW <= 760, touch: touchLast,
+    az: orbit.az, el: orbit.el, zoom: Math.min(1.25, Math.max(0.7, orbit.zoom)) });
+  if (tess.on && !tess.full) settle = Math.max(settle, 0.3); // both at once: not a fair speed test
+  if (tess.full) { geoFull = true; histValid = false; prevF = null; lastR = 0; bindTarget(hdr); }
+  else {
   // Main ray trace.
   gl.disable(gl.BLEND);
   gl.useProgram(mainProg.p);
@@ -623,18 +677,21 @@ function frame(now) {
   gl.uniform1f(u.uPixAng, (2 * tanHalf) / geo.h);
   gl.uniform1f(u.uTime, ((now - t0) / 1000) * params.timeScale);
   gl.uniform3fv(u.uWB, whiteBalance());
-  gl.uniform1f(u.uDiskTemp, params.diskTemp);
+  gl.uniform1f(u.uOut, out > 0 ? -1 : 1);
+  gl.uniform1f(u.uCore, out > 0 ? 2.6 : 0);
+  gl.uniform1f(u.uDiskTemp, params.diskTemp * (1 + 0.10 * feed.flare));
   gl.uniform1f(u.uDiskSat, params.diskSat);
   gl.uniform1f(u.uGrain, params.grain);
   gl.uniform1f(u.uDoppler, params.doppler);
   gl.uniform1f(u.uDiskIn, params.diskIn);
   gl.uniform1f(u.uDiskOut, params.diskOut);
-  gl.uniform1f(u.uDiskGain, params.diskGain);
-  gl.uniform1f(u.uDiskOpacity, params.diskOpacity);
+  gl.uniform1f(u.uDiskGain, params.diskGain * (1 + 1.4 * feed.flare) * (out > 0 ? 9 : 1));
+  gl.uniform1f(u.uDiskOpacity, params.diskOpacity * (out > 0 ? 0.22 : 1));
   gl.uniform1f(u.uSkyGain, params.skyGain);
   gl.uniform1f(u.uStarGain, params.starGain);
   gl.uniform1i(u.uMaxSteps, params.maxSteps);
   gl.uniform4fv(u['uSpots[0]'], story.spots);
+  gl.activeTexture(gl.TEXTURE0 + 5); gl.bindTexture(gl.TEXTURE_2D, feed.settled || diskTex); gl.uniform1i(u.uFedTex, 5); gl.uniform1f(u.uFed, feed.settled ? 1 : 0);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_CUBE_MAP, skyTex);
   gl.uniform1i(u.uSky, 0);
@@ -660,13 +717,13 @@ function frame(now) {
   let turn = 0;
   if (prevF) {
     const df = Math.hypot(f[0] - prevF[0], f[1] - prevF[1], f[2] - prevF[2]);
-    const dp = Math.hypot(pos[0] - prevPos[0], pos[1] - prevPos[1], pos[2] - prevPos[2]) / r;
+    const dp = Math.hypot(pos[0] - prevPos[0], pos[1] - prevPos[1], pos[2] - prevPos[2]) / rc;
     turn = (df + dp) / (tanHalf * Math.max(dt, 1e-3));
   }
   prevF = f; prevPos = pos;
-  const fall = lastR > 0 ? Math.abs(Math.log(r / lastR)) / Math.max(dt, 1e-3) : 1;
+  const fall = lastR > 0 ? Math.abs(Math.log(rc / lastR)) / Math.max(dt, 1e-3) : 1;
   const motion = Math.max(fall, 0.6 * turn);
-  lastR = r;
+  lastR = rc;
 
   // Checkerboard: interleave the two colours into geo, fixing up last frame's
   // texels where the view has moved.
@@ -723,15 +780,26 @@ function frame(now) {
   gl.uniform2f(su.uSize, hdr.w, hdr.h);
   gl.uniform3fv(su.uWB, whiteBalance());
   gl.uniform1f(su.uPixAng, (2 * tanHalf) / hdr.h);
-  gl.uniform1f(su.uSkyGain, params.skyGain);
-  gl.uniform1f(su.uStarGain, params.starGain);
+  gl.uniform1f(su.uSkyGain, params.skyGain * (out > 0 ? 3.5 : 1));
+  gl.uniform1f(su.uStarGain, params.starGain * (out > 0 ? 2 : 1));
   gl.uniform3fv(su.uInvP5500, planckJS(5500).map((v) => 1 / v));
   gl.uniform3fv(su.uCamPos, pos);
   gl.uniform3fv(su.uCamR, right);
   gl.uniform3fv(su.uCamU, up);
   gl.uniform3fv(su.uCamF, f);
   gl.uniform1f(su.uTanHalf, tanHalf);
+  gl.uniform1f(su.uOut, out > 0 ? -1 : 1);
   draw();
+  }
+  passMark('tesseract');
+  tess.draw(hdr, vao);
+  passMark('feed');
+  if (!tess.full) {
+    const beta = (out > 0 ? -1 : 1) * Math.sqrt(1 / rc);
+    feed.update(dt, { pos, f, right, up, tanHalf, aspect: vpW / vpH, dpr: outH / vpH, dt, white: out > 0 ? 1 : 0,
+      jet: palette() === UNIVERSES[0] ? [0.36, 0.55, 1] : [1, 0.62, 0.30], ab: Math.sqrt(Math.max(0.02, (1 - beta) / (1 + beta))), far: farTan, big: (farTan / 0.3) * Math.sqrt(Math.min(1, vpW / vpH)) }, (now - t0) / 1000);
+    feed.draw(hdr, vao);
+  }
   // The words' gas, lit like the disk, before bloom picks it up.
   plasma(story.plasma, { cssW: canvas.clientWidth || innerWidth, cssH: canvas.clientHeight || innerHeight, pxW: hdr.w,
     wb: whiteBalance(), diskT: params.diskTemp, doppler: params.doppler, sat: params.diskSat, gain: params.diskGain * params.plasmaGain }, vao);
@@ -800,10 +868,12 @@ function frame(now) {
   gl.uniform1f(compProg.u.uTime, (now - t0) / 1000);
   flashCover.t = Math.max(0, flashCover.t - dt * 0.9);
   gl.uniform1f(compProg.u.uFlash, Math.max(story.flash, flashCover.t));
+  gl.uniform3fv(compProg.u.uBurst, depth > 0.94 && flashCover.t === 0 ? (out > 0 ? [0.92, 0.86, 1.1] : [1.2, 0.86, 0.56]) : [0, 0, 0]);
   gl.uniform1f(compProg.u.uSat, params.saturation);
   gl.uniform1f(compProg.u.uHueKeep, params.hueKeep);
   gl.uniform1f(compProg.u.uBurn, params.burn);
   gl.uniform4fv(compProg.u.uScrim, story.scrim);
+  gl.uniformMatrix3fv(compProg.u.uPal, false, palette());
   draw();
 
   passMark(null);
@@ -895,7 +965,7 @@ function frame(now) {
   }
 
   const sT = performance.now();
-  story.update(progress, r, dt, { pos, f, right, up, tanHalf, time: ((now - t0) / 1000) * params.timeScale });
+  story.update(depth, r, dt, { pos, f, right, up, tanHalf, time: ((now - t0) / 1000) * params.timeScale }, { q: progress, u: at.u, w: out, screen: tess.screen, hush: show, shake: feed.shake, pal: palette() });
   storyMs += (performance.now() - sT - storyMs) * 0.1;
   // HUD + overlay text.
   hudTimer += dt;
@@ -909,11 +979,52 @@ function frame(now) {
     hud.fps.textContent = (1000 / frameAvg).toFixed(0) + ' fps · ' + (gpuMs > 0 ? gpuMs.toFixed(1) + ' ms gpu · ' : '') + geo.w + '×' + geo.h + (CHECKER ? ' ½' : '') + ' → ' + outW + '×' + outH;
     if (statsEl) statsEl.textContent = hud.fps.textContent + ' · dpr ' + (window.devicePixelRatio || 1) + (capMs ? ' · cap ' + (1000 / capMs).toFixed(0) : '') + ' · s ' + renderScale.toFixed(2) + ' · ' + (1000 / frameAvg).toFixed(1) + 'fps · vs ' + minFrame.toFixed(1) + (ceil < 9 ? ' · ceil ' + ceil.toFixed(2) : '');
   }
-  cue.style.opacity = 1 - smooth(0.0, 0.03, progress);
+  cue.style.opacity = (1 - smooth(0.0, 0.03, depth)) * (1 - show);
+  feedUI.classList.toggle('off', depth > 0.79 || show > 0.3);
 
   if (!noRaf) requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// Build the tesseract's objects while the page is idle.
+const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+const warm = () => { if (tess.warm() || feed.warm()) idle(warm); };
+setTimeout(() => idle(warm), 2500);
+
+// --- Feed the hole -------------------------------------------------------------
+{
+  const ui = document.getElementById('feed'), open = document.getElementById('feed-open'), form = document.getElementById('feed-form');
+  const word = document.getElementById('feed-word'), A = document.getElementById('crash-a'), B = document.getElementById('crash-b');
+  const toggle = (on) => { ui.classList.toggle('open', on); open.setAttribute('aria-expanded', on); if (on && !isMobile) word.focus(); };
+  const go = (fn) => { showFrom = scrollTarget(); if (forced !== null) showFrom = forced; fn(); toggle(false); word.blur(); };
+  open.addEventListener('click', () => toggle(!ui.classList.contains('open')));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.classList.contains('open')) { toggle(false); open.focus(); } });
+  addEventListener('pointerdown', (e) => { if (e.target instanceof Element && !e.target.closest('#feed')) toggle(false); });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = word.value.trim();
+    if (!t) { word.focus(); return; }
+    go(() => feed.word(t));
+    const echo = document.getElementById('echo');
+    echo.textContent = '\u201C' + t + '\u201D made it through too.'; // text only, never HTML
+    echo.hidden = false;
+    word.value = '';
+  });
+  const kinds = Object.entries(BODIES), row = document.getElementById('feed-bodies');
+  for (const [id, b] of kinds) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.textContent = b.name;
+    btn.addEventListener('click', () => go(() => feed.throwIn(id)));
+    row.append(btn);
+    A.append(new Option(b.name, id)); B.append(new Option(b.name, id));
+  }
+  A.value = 'planet'; B.value = 'star';
+  document.getElementById('crash-go').addEventListener('click', () => go(() => feed.collide(A.value, B.value)));
+  document.getElementById('crash-any').addEventListener('click', () => {
+    const pick = () => kinds[(Math.random() * kinds.length) | 0][0];
+    A.value = pick(); B.value = pick();
+    go(() => feed.collide(A.value, B.value));
+  });
+}
 
 // --- Dev panel (press D) ---------------------------------------------------------
 const panel = document.getElementById('panel');
@@ -940,19 +1051,22 @@ for (const [k, min, max, step] of specs) {
   panel.append(row);
 }
 addEventListener('keydown', (e) => {
-  if (LOCAL && (e.key === 'd' || e.key === 'D')) { panel.classList.toggle('open'); document.body.classList.toggle('dev'); }
+  if (LOCAL && !(e.target instanceof Element && e.target.closest('input, select, textarea')) && (e.key === 'd' || e.key === 'D')) { panel.classList.toggle('open'); document.body.classList.toggle('dev'); }
+  if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
   if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('nohud');
 });
 
 // Debug: drive n frames via a message loop (not throttled like a hidden tab's rAF).
 function pump(n) {
-  return new Promise((done) => {
+  return new Promise((done, bad) => {
     const ch = new MessageChannel();
     let i = 0;
     const ms = [];
     ch.port1.onmessage = () => {
       const t = performance.now();
-      noRaf = true; frame(t); noRaf = false;
+      noRaf = true;
+      try { frame(t); } catch (e) { noRaf = false; bad(e); return; }
+      noRaf = false;
       // Wait for the GPU: readPixels blocks until this frame's work is done.
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1);
@@ -993,6 +1107,15 @@ window.__bh = {
   setChecker(on) { CHECKER = !!on; params.autoQuality = 0; allocGeo(); },
   setScale(sc) { params.autoQuality = 0; renderScale = sc; allocGeo(); },
   set(p) { forced = p; progress = p; },
+  tess, feed,
+  // Draw one frame at clock time ms, in this call: for filming a sequence step by step.
+  step(ms) { noRaf = true; try { frame(ms); } finally { noRaf = false; } },
+  get clock() { return last; },
+  go(fn) { showFrom = forced ?? scrollTarget(); fn(feed); },
+  white(w) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const k = (lo + hi) / 2; if (mapScroll(k).w < w) lo = k; else hi = k; } this.set(hi); },
+  // Jump to stop u (0..8) of the tesseract; -1..0 is the way in, 8..9 the way out.
+  room(u) { this.set(this.roomAt(u)); },
+  roomAt(u) { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, x = mapScroll(m); if ((x.u ?? (x.w > 0 ? 99 : -99)) < u) lo = m; else hi = m; } return hi; },
   get orbit() { return { ...orbit }; },
   setBloomSkip(k) { forceBloomSkip = k; allocOutput(); },
   // Median wall time per frame, GPU included (works in hidden tabs).

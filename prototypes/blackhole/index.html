@@ -23,6 +23,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Schibsted+Grotesk:wght@400..600&display=swap" rel="stylesheet" />
 <style>
+  /* The lettering of the name, drawn for it: see scripts/name-font.py. */
+  @font-face { font-family: "Name Title"; src: url(data:font/ttf;base64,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); }
   :root {
     color-scheme: dark;
     --void: #000;
@@ -41,7 +43,7 @@
   :focus-visible { outline: 1px solid var(--accent); outline-offset: 4px; }
 
   #gl { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; display: block; }
-  #scroll { height: 2400vh; }
+  #scroll { height: 4180vh; }
 
   /* Sections sit directly on space. A soft scrim keeps text legible over the disk. */
   .sec { position: fixed; z-index: 2; opacity: 0; visibility: hidden; pointer-events: none; }
@@ -60,7 +62,7 @@
   /* Hero */
   #hero { left: 0; right: 0; top: 11vh; text-align: center; }
   /* The left padding balances the tracking after the last letter, so the name stays centred. */
-  #hero h1 { font-size: clamp(40px, 5.7vw, 104px); line-height: 1; text-transform: uppercase; letter-spacing: 0.08em; padding-left: 0.08em; }
+  #hero h1 { font-family: "Name Title", var(--display); font-size: min(3.46vw, 72px); line-height: 1; text-transform: uppercase; letter-spacing: 0.36em; padding-left: 0.36em; }
   #hero p { margin: 1.1em auto 0; color: var(--dim); font-size: 17px; max-width: none; }
   #cue { position: fixed; z-index: 2; bottom: 5.5vh; left: 0; right: 0; text-align: center; color: var(--dim); font-size: 14px; text-shadow: 0 0 10px #000; pointer-events: none; }
   #cue::after { content: ""; display: block; margin: 12px auto 0; width: 1px; height: 40px; background: linear-gradient(var(--star), transparent); animation: drip 2.4s ease-in-out infinite; }
@@ -104,7 +106,6 @@
   .flare:hover .ret, .flare.lit .ret { border-color: var(--accent); scale: 1.25; }
 
 
-  #end .clocks { font: 450 16px/1.5 var(--text); color: #3a342b; max-width: 30rem; margin: 0 auto 1.6em; }
 
   /* Projects */
   .orbits { list-style: none; margin: 0; padding: 0; }
@@ -127,12 +128,12 @@
   @keyframes open { from { opacity: 0; translate: 0 -4px; } }
   .papers .short { display: none; }
 
-  /* Timeline: a real sequence, so years lead each row */
-  .years { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 5.2rem 1fr; row-gap: 10px; }
-  .years li { display: contents; }
+  /* Timeline: rooms in the tesseract. */
+  .moment { width: min(25rem, calc(100vw - 40px)); }
   /* Marcellus has old-style digits (a 1 like I, a 0 like o), so years and the email use the text font. */
-  .years time { font-weight: 500; color: var(--accent); font-size: 17px; font-variant-numeric: tabular-nums; line-height: 1.35; }
-  .years span { font-size: 16px; color: var(--star); }
+  .moment time { display: block; font: 400 clamp(20px, 1.9vw, 26px)/1 var(--text); color: var(--accent); margin-bottom: .55em; font-variant-numeric: tabular-nums; }
+  .moment h2 { font-size: clamp(36px, 4.6vw, 68px); }
+  .moment p { font-size: 18px; max-width: 24rem; margin: 0; }
 
   /* Papers */
   .papers { list-style: none; margin: 0; padding: 0; }
@@ -159,14 +160,42 @@
   #contact ul { list-style: none; margin: 1.4em 0 0; padding: 0; display: flex; gap: 22px; flex-wrap: wrap; font-size: 16px; }
   #contact .where { color: var(--dim); margin-top: 1.4em; font-size: 15px; }
 
-  /* End */
-  #end { left: 0; right: 0; top: 50%; translate: 0 -50%; text-align: center; color: #1a1712; text-shadow: none; }
-  #end p { font-family: var(--display); font-weight: 400; font-size: clamp(26px, 3vw, 40px); margin: 0 auto 0.8em; max-width: none; }
-  #again { font: 500 15px var(--text); color: #1a1712; background: transparent; border: 1px solid #1a1712; border-radius: 999px; padding: 10px 22px; cursor: pointer; }
-  #again:hover { background: #1a1712; color: #fff; }
+  #echo { color: var(--dim); font-size: 16px; overflow-wrap: anywhere; }
+  #again { font: 500 15px var(--text); color: var(--star); background: rgba(0,0,0,.35); border: 1px solid var(--accent); border-radius: 6px; padding: 10px 18px; cursor: pointer; margin-top: .6em; }
+  #again:hover { background: var(--accent); color: #000; text-shadow: none; }
+
+  /* Feed the hole: words, bodies and collisions. */
+  #feed { position: fixed; z-index: 6; top: max(18px, env(safe-area-inset-top)); right: clamp(16px, 3vw, 44px); display: flex; flex-direction: column; align-items: flex-end; transition: opacity .35s, visibility .35s; }
+  #feed.off { opacity: 0; visibility: hidden; }
+  #feed button, #feed select, #feed input { font: 500 15px/1.2 var(--text); color: var(--star); background: rgba(255,255,255,.05); border: 1px solid rgba(237,232,224,.26); border-radius: 6px; padding: 9px 13px; }
+  #feed button { cursor: pointer; }
+  #feed button:hover, #feed select:hover { border-color: var(--accent); color: var(--accent); }
+  #feed #feed-open { background: rgba(0,0,0,.45); }
+  #feed .main { background: var(--accent); border-color: var(--accent); color: #000; }
+  #feed .main:hover { color: #000; filter: brightness(1.12); }
+  #feed input { flex: 1; min-width: 0; font-size: 16px; background: rgba(0,0,0,.4); }
+  #feed input::placeholder { color: var(--faint); }
+  #feed select { flex: 1; min-width: 0; background: rgba(0,0,0,.4); font-size: 16px; }
+  #feed-panel { display: none; width: min(23rem, calc(100vw - 32px)); max-height: calc(100vh - 90px); overflow: auto; margin-top: 10px; padding: 18px; background: #060504; border: 1px solid rgba(237,232,224,.16); border-radius: 10px; }
+  #feed.open #feed-panel { display: block; animation: open .25s ease-out; }
+  #feed-panel label, #feed-panel p { display: block; margin: 0 0 9px; font-size: 14.5px; line-height: 1.4; color: var(--dim); }
+  #feed-panel p { margin-top: 18px; }
+  #feed .line { display: flex; gap: 8px; align-items: center; }
+  #feed .line + .line { margin-top: 8px; }
+  #feed .line span { color: var(--dim); font-size: 14.5px; }
+  #feed-bodies { display: flex; flex-wrap: wrap; gap: 7px; }
+  @media (max-height: 500px) {
+    #feed { top: auto; right: auto; bottom: max(14px, env(safe-area-inset-bottom)); left: max(20px, env(safe-area-inset-left)); flex-direction: column-reverse; align-items: flex-start; }
+    #feed-panel { width: min(34rem, calc(100vw - 40px)); max-height: calc(100vh - 84px); margin: 0 0 10px; }
+  }
+  #feed-open .short { display: none; }
+  @media (max-width: 375px) { #feed-open .long { display: none; } #feed-open .short { display: inline; } }
+  #feed.open ~ #gauge { opacity: 0; pointer-events: none; visibility: hidden; }
 
   /* Depth gauge: the scroll position on the real radial scale */
-  #gauge, #hud { opacity: var(--chrome, 1); }
+  #gauge { opacity: var(--chrome, 1); }
+  /* Distance and speed mean nothing in the tesseract. */
+  #hud { opacity: calc(var(--chrome, 1) * var(--outside, 1)); }
   #gauge { position: fixed; z-index: 3; right: clamp(16px, 3vw, 44px); top: 50%; translate: 0 -50%; height: 62vh; width: 150px; pointer-events: none; }
   #gauge .track { position: absolute; right: 0; top: 0; bottom: 0; width: 1px; background: rgba(237,232,224,.18); }
   #gauge .needle { position: absolute; right: -4px; width: 9px; height: 1px; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: top 0.1s linear; }
@@ -221,9 +250,6 @@
     .orbits li { padding: 10px 0 11px; }
     .orbits .name { font-size: 23px; }
     .orbits p { font-size: 15px; }
-    .years { row-gap: 7px; }
-    .years time { font-size: 15.5px; }
-    .years span { font-size: 15px; line-height: 1.45; }
     .papers li { margin-bottom: 10px; }
     .papers h3 { font-size: 18px; margin-bottom: 2px; }
     .papers .venue, .papers .links { font-size: 14px; }
@@ -240,7 +266,7 @@
     .lede, .orbits .where { display: none; }
 
     #hero { top: auto; bottom: 17vh; }
-    #hero h1 { font-size: 10.4vw; line-height: 1.12; }
+    #hero h1 { font-size: 7.7vw; line-height: 1.35; }
     #hero p { font-size: 15px; margin-top: 0.8em; }
     #cue { bottom: calc(2vh + env(safe-area-inset-bottom)); }
     #cue::after { height: 28px; margin-top: 8px; }
@@ -257,9 +283,6 @@
     .orbits .name { font-size: 21px; }
     .orbits p { font-size: 14.5px; }
 
-    .years { grid-template-columns: 3.4rem 1fr; row-gap: 7px; }
-    .years time { font-size: 14.5px; }
-    .years span { font-size: 14px; line-height: 1.4; }
 
     .papers li { margin-bottom: 13px; }
     .papers h3 { font-size: 19px; }
@@ -270,6 +293,9 @@
     .papers .venue { font-size: 13.5px; margin-bottom: 2px; }
     .papers .links { font-size: 14px; }
 
+    .moment { width: calc(100vw - 68px); }
+    .moment h2 { font-size: min(10vw, 42px); }
+    .moment p { font-size: 16px; }
     #horizon p { font-size: 28px; }
     #horizon .after { font-size: 15px; max-width: 26ch; margin-left: auto; margin-right: auto; }
 
@@ -283,7 +309,7 @@
 
     /* A compact readout at the top: distance and speed only. */
     #hud { display: block; top: max(14px, env(safe-area-inset-top)); bottom: auto; left: 20px; font-size: 12px; line-height: 1.6;
-      opacity: calc(var(--chrome, 1) * var(--past-hero, 0)); }
+      opacity: calc(var(--chrome, 1) * var(--past-hero, 0) * var(--outside, 1)); }
     #hud div { grid-template-columns: 5.4rem auto; }
     #hud div:nth-child(2), #hud div:nth-child(4) { display: none; }
   }
@@ -294,9 +320,6 @@
     h2 { font-size: 25px; margin-bottom: .3em; }
     p { margin-bottom: .5em; }
     .tx { display: none; }
-    .years { row-gap: 4px; }
-    .years span { font-size: 12.5px; line-height: 1.35; }
-    .years time { font-size: 12.5px; }
   }
   /* Short screens (phones turned sideways): same compact content, long lists in two columns. */
   @media (max-height: 560px) and (min-width: 761px) {
@@ -305,16 +328,12 @@
     h2 { font-size: 28px; margin-bottom: 0.35em; }
     p { margin-bottom: 0.6em; }
     .lede, .orbits .where { display: none; }
-    #hero h1 { font-size: 6vw; }
+    #hero h1 { font-size: 3.3vw; }
     #hero { top: 8vh; }
     #projects { top: 6vh; }
     .orbits li { padding: 6px 0 7px; }
     .orbits .name { font-size: 20px; }
     .orbits p { font-size: 14px; }
-    .years { display: block; columns: 2; column-gap: 28px; }
-    .years li { display: flex; gap: 12px; break-inside: avoid; margin-bottom: 7px; }
-    .years time { font-size: 14px; flex: 0 0 2.8rem; }
-    .years span { font-size: 13.5px; line-height: 1.4; }
     .papers { columns: 2; column-gap: 28px; }
     .papers li { break-inside: avoid; margin-bottom: 10px; }
     .papers h3 { font-size: 17px; }
@@ -322,6 +341,9 @@
     .papers .short { display: inline; }
     .papers .venue { font-size: 13px; margin-bottom: 2px; }
     .papers .links { font-size: 13px; }
+    .moment { width: min(40vw, 25rem); }
+    .moment h2 { font-size: 32px; }
+    .moment p { font-size: 14.5px; }
     #horizon p { font-size: 30px; }
     #contact .mail { font-size: 22px; }
     #gauge { height: 74vh; }
@@ -373,20 +395,6 @@
     </ul>
   </section>
 
-  <section id="timeline" class="sec side" aria-label="Timeline">
-    <h2>Light from the past</h2>
-    <p class="lede">At 1.5 Rₛ, light itself can orbit. All light comes from the past. This is mine.</p>
-    <ol class="years">
-      <li><time>2023</time><span>Graduated from IIT Bombay with a B.Tech in Electrical Engineering and minors in AI and Computer Science.</span></li>
-      <li><time>2023</time><span>Joined Texas Instruments as a Software Applications Engineer.</span></li>
-      <li><time>2024</time><span>Won Best Paper at the IEEE Applied Sensing Conference.</span></li>
-      <li><time>2024</time><span>Joined Fast Code AI as an Associate AI Researcher under Prof. Arjun Jain.</span></li>
-      <li><time>2025</time><span>Became a Research Engineer, working on speech-to-speech.</span></li>
-      <li><time>2025</time><span>Odo accepted as a WACV 2026 oral, top 5% of submissions.</span></li>
-      <li><time>2026</time><span>CausalDriveBench accepted as a NeurIPS 2026 poster.</span></li>
-    </ol>
-  </section>
-
   <section id="papers" class="sec side" aria-label="Papers">
     <h2>What escapes</h2>
     <p class="lede">A signal sent home from this deep arrives stretched <span data-live="stretch">9.8×</span>, and from the horizon it never arrives at all. These got out in time.</p>
@@ -419,9 +427,44 @@
     <p class="after">No one on Earth will ever see you cross. To them you hang at the edge, growing redder and dimmer. On your own clock, <span data-live="tau">11 s</span> are left.</p>
   </section>
 
+  <!-- The tesseract: one stop per moment, in order. The objects are in rooms.js. -->
+  <section id="m0" class="sec side moment" aria-label="Timeline">
+    <h2>In here, time is a place</h2>
+    <p>Past the horizon, space and time trade roles. So you can fly through mine, one room at a time.</p>
+  </section>
+  <section id="m1" class="sec side moment" aria-label="2023: IIT Bombay">
+    <h2><time>2023</time> IIT Bombay</h2>
+    <p>Graduated with a B.Tech in Electrical Engineering, and minors in AI and Computer Science.</p>
+  </section>
+  <section id="m2" class="sec side moment" aria-label="2023: Texas Instruments">
+    <h2><time>2023</time> Texas Instruments</h2>
+    <p>My first job: Software Applications Engineer, close to the silicon.</p>
+  </section>
+  <section id="m3" class="sec side moment" aria-label="2024: A prize for onions">
+    <h2><time>2024</time> A prize for onions</h2>
+    <p>Best Paper at the IEEE Applied Sensing Conference, for sensors that help onion farmers catch thrips and disease.</p>
+  </section>
+  <section id="m4" class="sec side moment" aria-label="2024: Into research">
+    <h2><time>2024</time> Into research</h2>
+    <p>Joined Fast Code AI as an Associate AI Researcher under Prof. Arjun Jain.</p>
+  </section>
+  <section id="m5" class="sec side moment" aria-label="2025: Two voices at once">
+    <h2><time>2025</time> Two voices at once</h2>
+    <p>Became a Research Engineer, building speech-to-speech models that listen while they speak.</p>
+  </section>
+  <section id="m6" class="sec side moment" aria-label="2025: Odo">
+    <h2><time>2025</time> Odo</h2>
+    <p>Changes the shape of a body and keeps the person. Accepted as a WACV 2026 oral, top 5% of submissions.</p>
+  </section>
+  <section id="m7" class="sec side moment" aria-label="2026: CausalDriveBench">
+    <h2><time>2026</time> CausalDriveBench</h2>
+    <p>Take one car off the road and the future changes. Do driving models know why? A NeurIPS 2026 poster.</p>
+  </section>
+
+  <!-- Out of the white hole, in another universe. -->
   <section id="contact" class="sec side" aria-label="Contact">
-    <h2>Every path leads here</h2>
-    <p class="lede">Nothing gets out from inside the horizon, except email. Write to me about research, a project or black holes.</p>
+    <h2>You came out somewhere else</h2>
+    <p>A white hole is a black hole run backwards: nothing can stay in. Email still works from here.</p>
     <a class="mail" href="mailto:siddharth.khandelwal2001@gmail.com">siddharth.khandelwal2001@gmail.com</a>
     <ul>
       <li><a href="https://github.com/siddharth1712" target="_blank" rel="noopener">GitHub</a></li>
@@ -429,13 +472,24 @@
       <li><a href="/Resume.pdf" target="_blank" rel="noopener">Resume</a></li>
     </ul>
     <p class="where">Bangalore, India</p>
+    <p id="echo" data-live="echo" hidden></p>
+    <button id="again" type="button">Fall into this one</button>
   </section>
 
-  <section id="end" class="sec" aria-label="The end">
-    <p>That was the centre.</p>
-    <p class="clocks">By your clock, the fall took <span data-live="total">2 h 46 min</span>. By Earth’s, you still haven’t crossed the edge.</p>
-    <button id="again" type="button">Fall again</button>
-  </section>
+  <div id="feed" class="off">
+    <button id="feed-open" type="button" aria-expanded="false" aria-controls="feed-panel" aria-label="Feed the black hole">Feed <span class="long">the black hole</span><span class="short">it</span></button>
+    <div id="feed-panel">
+      <form id="feed-form" autocomplete="off">
+        <label for="feed-word">Type anything and watch it get torn apart</label>
+        <div class="line"><input id="feed-word" type="text" maxlength="40" placeholder="Your name" enterkeyhint="go" /><button type="submit" class="main">Drop it in</button></div>
+      </form>
+      <p>Or throw something in</p>
+      <div id="feed-bodies"></div>
+      <p>Or crash two together</p>
+      <div class="line"><select id="crash-a" aria-label="First object"></select><span>into</span><select id="crash-b" aria-label="Second object"></select></div>
+      <div class="line"><button id="crash-go" type="button" class="main">Collide</button><button id="crash-any" type="button">Surprise me</button></div>
+    </div>
+  </div>
 
   <nav id="gauge" aria-label="Depth"><div class="track"><div class="needle"></div></div></nav>
 
@@ -451,6 +505,6 @@
   <div id="panel"></div>
   <pre id="err"></pre>
 
-  <script type="module" src="/main.js?v=26"></script>
+  <script type="module" src="/main.js?v=68"></script>
 </body>
 </html>
