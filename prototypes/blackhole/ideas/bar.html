@@ -1,0 +1,24 @@
+<style>
+  #ideas { position: fixed; z-index: 30; left: 50%; bottom: 18px; translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 14px; background: rgba(6,5,4,.92); border: 1px solid rgba(237,232,224,.22); border-radius: 8px; font: 500 14px/1.2 var(--text); }
+  #ideas div { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  #ideas button { font: inherit; color: var(--star); background: none; border: 1px solid transparent; border-radius: 5px; padding: 7px 10px; cursor: pointer; }
+  #ideas button:hover { border-color: rgba(237,232,224,.3); }
+  #ideas button[aria-pressed="true"] { background: var(--accent); color: #000; }
+  body.ideas-page #hud, body.ideas-page #feed { display: none !important; }
+  @media (max-width: 760px) { #ideas { bottom: auto; top: 10px; padding: 5px 6px; font-size: 13px; gap: 2px; width: calc(100vw - 20px); } #ideas button { padding: 6px 7px; } }
+</style>
+<nav id="ideas" aria-label="Ideas to compare"><div id="pick-idea"></div><div id="pick-room"></div></nav>
+<script type="module">
+  const IDEAS = ['1 Windows', '2 Moving wall', '3 Falling dust', '4 All of time'], ROOMS = [['Onion prize', 3], ['Two voices', 5], ['Odo', 6], ['CausalDrive', 7]];
+  document.body.classList.add('ideas-page');
+  const wait = () => new Promise((r) => { const f = () => (window.__bh ? r() : setTimeout(f, 50)); f(); });
+  await wait();
+  const [i0, r0] = (location.hash.slice(1) || '1.1').split('.').map(Number); let idea = (i0 || 1) - 1, room = (r0 || 1) - 1;
+  const A = document.getElementById('pick-idea'), B = document.getElementById('pick-room');
+  const show = () => { __bh.tess.idea = idea; [...A.children].forEach((b, i) => b.setAttribute('aria-pressed', i === idea)); [...B.children].forEach((b, i) => b.setAttribute('aria-pressed', i === room)); history.replaceState(null, '', '#' + (idea + 1) + '.' + (room + 1)); };
+  const go = (jump) => { const y = __bh.roomAt(ROOMS[room][1] + 0.3) * (document.documentElement.scrollHeight - innerHeight); scrollTo({ top: y, behavior: 'instant' }); if (jump) { __bh.set(__bh.roomAt(ROOMS[room][1] + 0.3)); __bh.release(); } show(); };
+  IDEAS.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { idea = i; show(); }; A.append(b); });
+  ROOMS.forEach(([n], i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { room = i; go(); }; B.append(b); });
+  addEventListener('keydown', (e) => { const k = +e.key; if (k >= 1 && k <= 4) { idea = k - 1; show(); } });
+  history.scrollRestoration = 'manual'; go(true);
+</script>
